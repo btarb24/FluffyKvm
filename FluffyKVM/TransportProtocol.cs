@@ -2,6 +2,7 @@
 {
   public enum TransportProtocol
   {
+    Teensy,
     USB,
     TCP,
     UDP,

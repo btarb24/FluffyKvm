@@ -4,6 +4,7 @@ using System.Linq;
 using System.Management;
 using System.Net;
 using System.Windows;
+using System.Windows.Media;
 
 namespace FluffyKVM
 {
@@ -11,8 +12,8 @@ namespace FluffyKVM
   {
     private IManager _manager;
     private int _count;
-    private LaunchMode _launchMode;
-    private string _detectedPort;
+    private string _teensyPort;
+    private string _usbBaudRate;
 
     // FTDI's USB vendor ID (FT232RL and friends). The FTDI driver reports it as
     // "FTDIBUS\VID_0403+PID_6001+..." and the generic driver as "USB\VID_0403&PID_6001\...".
@@ -32,75 +33,84 @@ namespace FluffyKVM
       Title = launchMode == LaunchMode.Server ? "Fluffy KVM Server" : "Fluffy KVM Client";
 
       if (launchMode == LaunchMode.Client)
+      {
+        // The Teensy replaces the client, so the client has no Teensy mode.
         pnlServerConfigs.Visibility = Visibility.Collapsed;
-
-      _launchMode = launchMode;
+        radTeensy.Visibility = Visibility.Collapsed;
+        radUsb.IsChecked = true;
+      }
 
       PopulatePorts();
+      DetectTeensyPort();
       LoadConfig();
-      SelectDetectedPort();
+      UpdateProtocolPanels();
 
       this.Closing += Window_Closing;
     }
 
-    private void PopulatePorts()
+    private class SerialDevice
     {
-      cmbSerialPort.Items.Clear();
-      _detectedPort = null;
-      string prolificPort = null;
+      public string PortName;
+      public string Caption;
+      public string DeviceId;
+    }
 
+    private static SerialDevice[] GetSerialDevices()
+    {
       using (var searcher = new ManagementObjectSearcher("SELECT Caption, PNPDeviceID FROM Win32_PnPEntity WHERE Caption like '%(COM%'"))
       {
         var devices = searcher.Get().Cast<ManagementBaseObject>()
           .Select(d => new { Caption = d["Caption"]?.ToString() ?? "", DeviceId = d["PNPDeviceID"]?.ToString() ?? "" })
           .ToList();
 
-        foreach (var portName in SerialPort.GetPortNames().OrderBy(n => n.Length).ThenBy(n => n))
-        {
-          // Match "(COM1)" exactly so COM1 doesn't pick up COM10's device.
-          var device = devices.FirstOrDefault(d => d.Caption.Contains("(" + portName + ")"));
-          var item = portName + " - " + device?.Caption;
-          cmbSerialPort.Items.Add(item);
-
-          if (device == null)
-            continue;
-
-          if (_detectedPort == null && device.DeviceId.IndexOf(FtdiVendorId, StringComparison.OrdinalIgnoreCase) >= 0)
-            _detectedPort = item;
-
-          if (prolificPort == null && device.Caption.Contains("Prolific PL2303GT"))
-            prolificPort = item;
-        }
+        return SerialPort.GetPortNames()
+          .Distinct()
+          .OrderBy(n => n.Length).ThenBy(n => n)
+          .Select(portName =>
+          {
+            // Match "(COM1)" exactly so COM1 doesn't pick up COM10's device.
+            var device = devices.FirstOrDefault(d => d.Caption.Contains("(" + portName + ")"));
+            return new SerialDevice { PortName = portName, Caption = device?.Caption ?? "", DeviceId = device?.DeviceId ?? "" };
+          })
+          .ToArray();
       }
-
-      // The server talks to the Teensy through the FT232RL; the client's null modem cable is Prolific.
-      if (_launchMode == LaunchMode.Client || _detectedPort == null)
-        _detectedPort = prolificPort;
-
-      if (_detectedPort != null)
-        cmbSerialPort.SelectedItem = _detectedPort;
-
-      txtPortStatus.Text = _detectedPort != null
-        ? "Detected " + _detectedPort.Split(' ').First()
-        : (_launchMode == LaunchMode.Server ? "FT232RL not found" : "Adapter not found");
     }
 
-    // Runs after LoadConfig so a detected adapter wins over a saved COM number that may have changed.
-    private void SelectDetectedPort()
+    private void PopulatePorts()
     {
-      if (_detectedPort == null)
-        return;
+      cmbSerialPort.Items.Clear();
 
-      cmbSerialPort.SelectedItem = _detectedPort;
+      foreach (var device in GetSerialDevices())
+      {
+        var item = device.PortName + " - " + device.Caption;
+        cmbSerialPort.Items.Add(item);
 
-      if (_launchMode == LaunchMode.Server && _detectedPort.IndexOf("Prolific", StringComparison.OrdinalIgnoreCase) < 0)
-        cmbBaudRate.Text = TeensyBaudRate;
+        if (device.Caption.Contains("Prolific PL2303GT"))
+          cmbSerialPort.SelectedItem = item;
+      }
+    }
+
+    private void DetectTeensyPort()
+    {
+      _teensyPort = GetSerialDevices()
+        .FirstOrDefault(d => d.DeviceId.IndexOf(FtdiVendorId, StringComparison.OrdinalIgnoreCase) >= 0)
+        ?.PortName;
+
+      if (_teensyPort != null)
+      {
+        txtTeensyPortStatus.Text = "Detected on " + _teensyPort;
+        txtTeensyPortStatus.Foreground = Brushes.Green;
+      }
+      else
+      {
+        txtTeensyPortStatus.Text = "Not detected";
+        txtTeensyPortStatus.Foreground = Brushes.Red;
+      }
     }
 
     private void BtnRefreshPorts_Click(object sender, RoutedEventArgs e)
     {
-      PopulatePorts();
-      SelectDetectedPort();
+      DetectTeensyPort();
     }
 
     private void Start()
@@ -115,11 +125,26 @@ namespace FluffyKVM
 
       if (_manager == null)
       {
-        if (protocol == TransportProtocol.USB)
+        if (protocol == TransportProtocol.Teensy)
+        {
+          DetectTeensyPort();
+          if (_teensyPort == null)
+          {
+            MessageBox.Show("The FT232RL was not detected. Plug it into this PC and click Refresh.", "Error");
+            return;
+          }
+
+          var args = new StartSerialEventArgs(_teensyPort, int.Parse(TeensyBaudRate));
+
+          StartSerialRequested?.Invoke(this, args);
+
+          _manager = args.Manager;
+        }
+        else if (protocol == TransportProtocol.USB)
         {
           if (!(cmbSerialPort.SelectedItem is string selectedPort))
           {
-            MessageBox.Show("No serial port selected. Plug in the FT232RL and click Refresh.", "Error");
+            MessageBox.Show("No serial port selected.", "Error");
             return;
           }
 
@@ -265,19 +290,41 @@ namespace FluffyKVM
       }
     }
 
-    private void chkNetwork_Checked(object sender, RoutedEventArgs e)
+    private void RadProtocol_Checked(object sender, RoutedEventArgs e)
     {
-      pnlNetworkSetup.Visibility = Visibility.Visible;
-      pnlSerialSetup.Visibility = Visibility.Collapsed;
+      UpdateProtocolPanels();
     }
 
-    private void chkSerial_Checked(object sender, RoutedEventArgs e)
+    private void UpdateProtocolPanels()
     {
-      if (pnlNetworkSetup == null)
+      // Checked fires during InitializeComponent, before every control exists.
+      if (pnlNetworkSetup == null || pnlSerialSetup == null || pnlTeensyPortRow == null || cmbBaudRate == null)
         return;
 
-      pnlNetworkSetup.Visibility = Visibility.Collapsed;
-      pnlSerialSetup.Visibility = Visibility.Visible;
+      var protocol = GetProtocol();
+      var isTeensy = protocol == TransportProtocol.Teensy;
+      var isSerial = isTeensy || protocol == TransportProtocol.USB;
+
+      pnlNetworkSetup.Visibility = isSerial ? Visibility.Collapsed : Visibility.Visible;
+      pnlSerialSetup.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
+      pnlSerialPortRow.Visibility = isTeensy ? Visibility.Collapsed : Visibility.Visible;
+      pnlTeensyPortRow.Visibility = isTeensy ? Visibility.Visible : Visibility.Collapsed;
+
+      if (isTeensy)
+      {
+        if (cmbBaudRate.IsEnabled)
+          _usbBaudRate = cmbBaudRate.Text;
+
+        cmbBaudRate.Text = TeensyBaudRate;
+        cmbBaudRate.IsEnabled = false;
+      }
+      else if (!cmbBaudRate.IsEnabled)
+      {
+        if (!string.IsNullOrEmpty(_usbBaudRate))
+          cmbBaudRate.Text = _usbBaudRate;
+
+        cmbBaudRate.IsEnabled = true;
+      }
     }
 
     private void BtnStart_Click(object sender, RoutedEventArgs e)
@@ -292,6 +339,9 @@ namespace FluffyKVM
 
     private TransportProtocol GetProtocol()
     {
+      if (radTeensy.IsChecked == true)
+        return TransportProtocol.Teensy;
+
       if (radUsb.IsChecked == true)
         return TransportProtocol.USB;
 
@@ -313,8 +363,11 @@ namespace FluffyKVM
       Properties.Settings.Default["showKeyboardMessages"] = chkShowKbMessages.IsChecked == true;
       Properties.Settings.Default["showMouseMessages"] = chkShowMouseMessages.IsChecked == true;
       Properties.Settings.Default["showCount"] = chkShowCount.IsChecked == true;
-      Properties.Settings.Default["serialPort"] = cmbSerialPort.SelectionBoxItem as string;
-      Properties.Settings.Default["baudRate"] = cmbBaudRate.SelectionBoxItem as string;
+      if (GetProtocol() == TransportProtocol.USB)
+      {
+        Properties.Settings.Default["serialPort"] = cmbSerialPort.SelectionBoxItem as string;
+        Properties.Settings.Default["baudRate"] = cmbBaudRate.SelectionBoxItem as string;
+      }
       Properties.Settings.Default["destinationIp"] = txtDestinationAddress.Text;
       Properties.Settings.Default["destinationPort"] = txtDestinationPort.Text;
       Properties.Settings.Default.Save();
@@ -330,6 +383,10 @@ namespace FluffyKVM
         var protocol = Enum.Parse(typeof(TransportProtocol), protocolStr);
         switch (protocol)
         {
+          case TransportProtocol.Teensy:
+            if (radTeensy.Visibility == Visibility.Visible)
+              radTeensy.IsChecked = true;
+            break;
           case TransportProtocol.USB:
             radUsb.IsChecked = true;
             break;

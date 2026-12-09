@@ -16,10 +16,11 @@
     </StackPanel>
     <StackPanel x:Name="pnlSetup" DockPanel.Dock="Top">
       <StackPanel Orientation="Horizontal">
-        <RadioButton x:Name="radUsb" IsChecked="True" Checked="chkSerial_Checked">USB</RadioButton>
-        <RadioButton x:Name="radTcp" Margin="10,0,0,0" Checked="chkNetwork_Checked">TCP</RadioButton>
-        <RadioButton x:Name="radUdp" Margin="10,0,0,0" Checked="chkNetwork_Checked">UDP</RadioButton>
-        <RadioButton x:Name="radPCap" Margin="10,0,0,0" Checked="chkNetwork_Checked">pCap</RadioButton>
+        <RadioButton x:Name="radTeensy" IsChecked="True" Margin="0,0,10,0" Checked="RadProtocol_Checked">Teensy</RadioButton>
+        <RadioButton x:Name="radUsb" Checked="RadProtocol_Checked">USB</RadioButton>
+        <RadioButton x:Name="radTcp" Margin="10,0,0,0" Checked="RadProtocol_Checked">TCP</RadioButton>
+        <RadioButton x:Name="radUdp" Margin="10,0,0,0" Checked="RadProtocol_Checked">UDP</RadioButton>
+        <RadioButton x:Name="radPCap" Margin="10,0,0,0" Checked="RadProtocol_Checked">pCap</RadioButton>
       </StackPanel>
       <StackPanel x:Name="pnlNetworkSetup"  Orientation="Horizontal" Margin="0,10,0,0"  Visibility="Collapsed">
         <TextBlock>Port:</TextBlock>
@@ -28,11 +29,14 @@
         <TextBox x:Name="txtDestinationAddress" Width="100">192.168.1.52</TextBox>
       </StackPanel>
       <StackPanel x:Name="pnlSerialSetup" Margin="0,10,0,0">
-        <StackPanel Orientation="Horizontal">
+        <StackPanel x:Name="pnlSerialPortRow" Orientation="Horizontal">
           <TextBlock>Serial port:</TextBlock>
           <ComboBox x:Name="cmbSerialPort" VerticalAlignment="Center" Width="250" Margin="7,0,0,0"></ComboBox>
-          <Button x:Name="btnRefreshPorts" Margin="7,0,0,0" Padding="6,0" Click="BtnRefreshPorts_Click">Refresh</Button>
-          <TextBlock x:Name="txtPortStatus" VerticalAlignment="Center" Margin="7,0,0,0" Foreground="Gray"></TextBlock>
+        </StackPanel>
+        <StackPanel x:Name="pnlTeensyPortRow" Orientation="Horizontal">
+          <TextBlock>FT232RL:</TextBlock>
+          <TextBlock x:Name="txtTeensyPortStatus" VerticalAlignment="Center" Margin="7,0,0,0" FontWeight="SemiBold"></TextBlock>
+          <Button x:Name="btnRefreshPorts" Margin="10,0,0,0" Padding="6,0" Click="BtnRefreshPorts_Click">Refresh</Button>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
           <TextBlock>Baud rate:</TextBlock>
