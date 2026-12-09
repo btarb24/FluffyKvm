@@ -1,0 +1,297 @@
+﻿using FluffyKVM;
+using System;
+using System.IO;
+using System.IO.Ports;
+using System.Text;
+using System.Threading;
+
+namespace FluffyKVMServer
+{
+  /// <summary>
+  /// Keeps the FT232RL's port open for as long as it's plugged in (and Teensy mode is selected), not just while
+  /// connected, so the window can show whether the Teensy is answering before you click Connect.
+  ///
+  /// Sends "8_&lt;n&gt;" every second. The Teensy uses it to release any held keys if the server goes quiet, and
+  /// answers "8_&lt;n&gt;_&lt;state&gt;". The answers only feed Status, for display: a missing answer never
+  /// disconnects, since the Teensy goes quiet whenever the target PC powers down its USB port.
+  ///
+  /// If the port breaks (unplugged, or the PC slept), it's closed and reopened on a later heartbeat.
+  /// </summary>
+  public sealed class TeensyLink : ITeensyLink, IDisposable
+  {
+    private const int HeartbeatIntervalMs = 1000;
+    // A few missed heartbeats before calling it silent, so one slow reply doesn't flicker the status.
+    private static readonly TimeSpan NoReplyAfter = TimeSpan.FromSeconds(3.5);
+    private static readonly string HeartbeatPrefix = (int)MessageType.Heartbeat + "_";
+
+    private readonly int _baudRate;
+    private readonly Timer _heartbeatTimer;
+
+    // Guards the port: opening, closing and writing. Volatile so status reads (including from the port's
+    // own DataReceived handler, which closing the port may wait on) never need this lock.
+    private readonly object _portLock = new object();
+    private volatile SerialPort _port;
+    private string _portName;
+    private volatile string _portError;
+
+    // Guards what the replies say.
+    private readonly object _statusLock = new object();
+    private readonly StringBuilder _received = new StringBuilder();
+    private DateTime _waitingSince = DateTime.UtcNow;
+    private DateTime? _lastReplyAt;
+    private DestinationStatus _lastReportedState = DestinationStatus.Unknown;
+    private bool _ignoreReplies;
+    private string _lastRaised;
+
+    private int _heartbeatCount;
+    private volatile bool _disposed;
+
+    public event EventHandler StatusChanged;
+
+    /// <summary>Raised from a background thread when a write fails on an open port (e.g. the FT232RL was unplugged).</summary>
+    public event EventHandler<string> PortLost;
+
+    public TeensyLink(int baudRate)
+    {
+      _baudRate = baudRate;
+      _heartbeatTimer = new Timer(_ => Heartbeat(), null, HeartbeatIntervalMs, HeartbeatIntervalMs);
+    }
+
+    public bool IsOpen => _port != null;
+
+    public string PortError => _portError;
+
+    public DestinationStatus Status
+    {
+      get
+      {
+        if (!IsOpen)
+          return DestinationStatus.Unknown;
+
+        lock (_statusLock)
+        {
+          var now = DateTime.UtcNow;
+          if (_lastReplyAt.HasValue && now - _lastReplyAt.Value < NoReplyAfter)
+            return _lastReportedState;
+          if (now - _waitingSince < NoReplyAfter)
+            return DestinationStatus.Unknown;
+          return DestinationStatus.NoReply;
+        }
+      }
+    }
+
+    public void SetPort(string portName)
+    {
+      lock (_portLock)
+      {
+        if (portName == _portName && (portName == null || _port != null))
+          return;
+
+        ClosePortLocked();
+        _portName = portName;
+        _portError = null;
+        if (portName != null)
+          TryOpenPortLocked();
+      }
+      RaiseIfChanged();
+    }
+
+    /// <summary>
+    /// While the Teensy is plugged into this PC (e.g. to flash it), it still answers through the FT232RL and
+    /// looks healthy, so its replies are ignored. Once it leaves, earlier replies are forgotten so a stale
+    /// answer from this PC can't show as the target's.
+    /// </summary>
+    public void SetTeensyOnThisPc(bool onThisPc)
+    {
+      lock (_statusLock)
+      {
+        if (_ignoreReplies == onThisPc)
+          return;
+
+        _ignoreReplies = onThisPc;
+        ForgetRepliesLocked();
+      }
+      RaiseIfChanged();
+    }
+
+    /// <summary>Throws IOException if the port isn't open or the write fails; a failed write also raises PortLost.</summary>
+    public void WriteLine(string line)
+    {
+      Exception failure;
+      lock (_portLock)
+      {
+        if (_port == null)
+          throw new IOException("The FT232RL's port isn't open" + (_portError != null ? ": " + _portError : "."));
+
+        try
+        {
+          _port.Write(line + '\n');
+          return;
+        }
+        catch (Exception ex)
+        {
+          failure = ex;
+          ClosePortLocked();
+          _portError = ex.Message;
+        }
+      }
+
+      PortLost?.Invoke(this, failure.Message);
+      RaiseIfChanged();
+      throw new IOException(failure.Message, failure);
+    }
+
+    public void Dispose()
+    {
+      _disposed = true;
+      _heartbeatTimer.Dispose();
+      lock (_portLock)
+        ClosePortLocked();
+    }
+
+    private void Heartbeat()
+    {
+      if (_disposed)
+        return;
+
+      bool open;
+      lock (_portLock)
+      {
+        // Reopen after a failure, e.g. once the PC wakes up and the FT232RL is back.
+        if (_port == null && _portName != null)
+          TryOpenPortLocked();
+        open = _port != null;
+      }
+
+      if (open)
+      {
+        try
+        {
+          WriteLine(HeartbeatPrefix + Interlocked.Increment(ref _heartbeatCount));
+        }
+        catch (IOException)
+        {
+          // WriteLine closed the port and raised PortLost; the next heartbeat tries to reopen it.
+        }
+      }
+
+      // Also notices when replies have stopped.
+      RaiseIfChanged();
+    }
+
+    private void TryOpenPortLocked()
+    {
+      var port = new SerialPort(_portName, _baudRate) { WriteTimeout = 1000 };
+      try
+      {
+        port.Open();
+        // If a USB serial adapter is unplugged while open, the stream's finalizer throws on the
+        // finalizer thread and takes the whole process down. Closing it ourselves cleans up instead.
+        GC.SuppressFinalize(port.BaseStream);
+        port.DataReceived += Port_DataReceived;
+        _port = port;
+        _portError = null;
+
+        lock (_statusLock)
+          ForgetRepliesLocked();
+      }
+      catch (Exception ex)
+      {
+        _portError = ex.Message;
+        try { port.Dispose(); } catch (Exception) { }
+      }
+    }
+
+    private void ClosePortLocked()
+    {
+      var port = _port;
+      if (port == null)
+        return;
+
+      _port = null;
+      port.DataReceived -= Port_DataReceived;
+      try
+      {
+        port.Dispose();
+      }
+      catch (Exception)
+      {
+        // The device is already gone.
+      }
+    }
+
+    private void ForgetRepliesLocked()
+    {
+      _lastReplyAt = null;
+      _waitingSince = DateTime.UtcNow;
+      _received.Clear();
+    }
+
+    private void Port_DataReceived(object sender, SerialDataReceivedEventArgs e)
+    {
+      string text;
+      try
+      {
+        text = ((SerialPort)sender).ReadExisting();
+      }
+      catch (Exception)
+      {
+        // Closing or unplugged; the next heartbeat write notices.
+        return;
+      }
+
+      lock (_statusLock)
+      {
+        foreach (var c in text)
+        {
+          if (c == '\n')
+          {
+            HandleLineLocked(_received.ToString().TrimEnd('\r'));
+            _received.Clear();
+          }
+          else if (_received.Length < 64)
+          {
+            _received.Append(c);
+          }
+        }
+      }
+
+      RaiseIfChanged();
+    }
+
+    private void HandleLineLocked(string line)
+    {
+      // "8_<n>_<state>": R = ready, S = target asleep (USB suspended), U = not set up by any PC.
+      if (_ignoreReplies || !line.StartsWith(HeartbeatPrefix) || line.LastIndexOf('_') != line.Length - 2)
+        return;
+
+      DestinationStatus state;
+      switch (line[line.Length - 1])
+      {
+        case 'R': state = DestinationStatus.Ready; break;
+        case 'S': state = DestinationStatus.TargetAsleep; break;
+        case 'U': state = DestinationStatus.NotSetUp; break;
+        default: return;
+      }
+
+      _lastReplyAt = DateTime.UtcNow;
+      _lastReportedState = state;
+    }
+
+    private void RaiseIfChanged()
+    {
+      if (_disposed)
+        return;
+
+      var current = $"{IsOpen}|{PortError}|{Status}";
+      lock (_statusLock)
+      {
+        if (current == _lastRaised)
+          return;
+        _lastRaised = current;
+      }
+
+      StatusChanged?.Invoke(this, EventArgs.Empty);
+    }
+  }
+}

@@ -17,7 +17,8 @@ namespace FluffyKVM
     private int _count;
     private string _teensyPort;
     private bool _teensyOnThisPc;
-    private DestinationStatus _destinationStatus;
+    // Server only; null in the client.
+    private readonly ITeensyLink _teensyLink;
     private readonly TrayIcon _trayIcon = new TrayIcon();
     private readonly DispatcherTimer _deviceChangeTimer;
 
@@ -38,9 +39,13 @@ namespace FluffyKVM
 
     public event EventHandler<StartSerialEventArgs> StartSerialRequested;
     public event EventHandler<StartNetworkEventArgs> StartNetworkRequested;
-    public MainWindow(LaunchMode launchMode)
+    public MainWindow(LaunchMode launchMode, ITeensyLink teensyLink = null)
     {
       InitializeComponent();
+
+      _teensyLink = teensyLink;
+      if (_teensyLink != null)
+        _teensyLink.StatusChanged += TeensyLink_StatusChanged;
 
       Title = launchMode == LaunchMode.Server ? "Fluffy KVM Server" : "Fluffy KVM Client";
 
@@ -56,9 +61,10 @@ namespace FluffyKVM
       }
 
       PopulatePorts();
-      UpdateHardwareStatus();
       LoadConfig();
       UpdateProtocolPanels();
+      // Finds the FT232RL and opens its port if Teensy mode is selected.
+      UpdateHardwareStatus();
 
       _deviceChangeTimer = new DispatcherTimer { Interval = DeviceChangeSettleTime };
       _deviceChangeTimer.Tick += DeviceChangeTimer_Tick;
@@ -143,15 +149,32 @@ namespace FluffyKVM
         .FirstOrDefault(d => d.DeviceId.IndexOf(FtdiVendorId, StringComparison.OrdinalIgnoreCase) >= 0)
         ?.PortName;
       _teensyOnThisPc = IsTeensyPluggedIntoThisPc();
-      // Before using _destinationStatus below: the broadcaster ignores the Teensy's replies while it's here.
-      if (_manager is IServerManager serverManager)
-      {
-        serverManager.SetTeensyOnThisPc(_teensyOnThisPc);
-        _destinationStatus = serverManager.DestinationStatus;
-      }
+
+      _teensyLink?.SetTeensyOnThisPc(_teensyOnThisPc);
+      ApplyTeensyLinkPort();
+      ShowHardwareStatus();
+    }
+
+    // The port stays open whenever the FT232RL is here, so the Teensy can be checked before connecting.
+    // Other modes may want the same COM port, so let go of it outside Teensy mode.
+    private void ApplyTeensyLinkPort()
+    {
+      _teensyLink?.SetPort(GetProtocol() == TransportProtocol.Teensy ? _teensyPort : null);
+    }
+
+    private void TeensyLink_StatusChanged(object sender, EventArgs e)
+    {
+      Dispatcher.BeginInvoke(new Action(ShowHardwareStatus));
+    }
+
+    private void ShowHardwareStatus()
+    {
+      var linkOpen = _teensyLink?.IsOpen == true;
 
       if (_teensyPort == null)
         SetStatus(txtSourceStatus, Brushes.Red, "FT232RL not detected. Plug it into this PC.");
+      else if (_teensyLink != null && !linkOpen && _teensyLink.PortError != null)
+        SetStatus(txtSourceStatus, Brushes.Red, $"FT232RL on {_teensyPort}, but it couldn't be opened: {_teensyLink.PortError}");
       else if (_manager != null)
         SetStatus(txtSourceStatus, Brushes.Green, $"Connected (FT232RL on {_teensyPort})");
       else
@@ -160,10 +183,12 @@ namespace FluffyKVM
       // Only for display: whatever the Teensy says (or doesn't), the connection is left alone.
       if (_teensyOnThisPc)
         SetStatus(txtDestinationStatus, Brushes.OrangeRed, "The Teensy is plugged into this PC. Move it to the target PC.");
-      else if (_manager == null)
-        SetStatus(txtDestinationStatus, Brushes.DimGray, "Connect to check the Teensy.");
+      else if (_teensyPort == null)
+        SetStatus(txtDestinationStatus, Brushes.DimGray, "Can't check the Teensy without the FT232RL.");
+      else if (!linkOpen)
+        SetStatus(txtDestinationStatus, Brushes.DimGray, "Can't check the Teensy until the FT232RL's port opens.");
       else
-        switch (_destinationStatus)
+        switch (_teensyLink.Status)
         {
           case DestinationStatus.Ready:
             SetStatus(txtDestinationStatus, Brushes.Green, "Teensy responding; the target PC is awake.");
@@ -175,7 +200,7 @@ namespace FluffyKVM
             SetStatus(txtDestinationStatus, Brushes.DarkGoldenrod, "Teensy responding, but no PC is using it as a keyboard. Is its USB plugged into the target PC?");
             break;
           case DestinationStatus.NoReply:
-            SetStatus(txtDestinationStatus, Brushes.DarkGoldenrod, "No reply from the Teensy. The target PC may be off, or the Teensy unplugged or on old firmware.");
+            SetStatus(txtDestinationStatus, Brushes.DarkGoldenrod, "No reply from the Teensy.");
             break;
           default:
             SetStatus(txtDestinationStatus, Brushes.DimGray, "Checking the Teensy...");
@@ -279,8 +304,6 @@ namespace FluffyKVM
 
       if (_manager is IServerManager serverManager)
       {
-        serverManager.DestinationStatusChanged += ServerManager_DestinationStatusChanged;
-        _destinationStatus = serverManager.DestinationStatus;
         serverManager.ForwardingChanged += ServerManager_ForwardingChanged;
         SetServerActionsEnabled(!serverManager.IsForwarding);
         pnlServerActions.Visibility = Visibility.Visible;
@@ -308,11 +331,7 @@ namespace FluffyKVM
       SetLinkState(LinkState.Disconnected);
 
       if (_manager is IServerManager serverManager)
-      {
         serverManager.ForwardingChanged -= ServerManager_ForwardingChanged;
-        serverManager.DestinationStatusChanged -= ServerManager_DestinationStatusChanged;
-      }
-      _destinationStatus = DestinationStatus.Unknown;
 
       if (_manager != null)
       {
@@ -320,18 +339,6 @@ namespace FluffyKVM
         _manager.Stop();
       }
       _manager = null;
-    }
-
-    private void ServerManager_DestinationStatusChanged(object sender, DestinationStatus status)
-    {
-      Dispatcher.BeginInvoke(new Action(() =>
-      {
-        if (_manager == sender)
-        {
-          _destinationStatus = status;
-          UpdateHardwareStatus();
-        }
-      }));
     }
 
     // Clickable only while forwarding is paused: while forwarding, the mouse is driving the target anyway.
@@ -531,6 +538,8 @@ namespace FluffyKVM
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
       Stop();
+      if (_teensyLink != null)
+        _teensyLink.StatusChanged -= TeensyLink_StatusChanged;
       // The apps end with Environment.Exit, which skips finalizers, so remove the tray icon explicitly.
       _trayIcon.Dispose();
     }
@@ -596,6 +605,8 @@ namespace FluffyKVM
 
         cmbBaudRate.IsEnabled = true;
       }
+
+      ApplyTeensyLinkPort();
     }
 
     private void BtnStart_Click(object sender, RoutedEventArgs e)

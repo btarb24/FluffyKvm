@@ -1,0 +1,29 @@
+﻿using System;
+
+namespace FluffyKVM
+{
+  /// <summary>
+  /// The server's always-open serial link to the Teensy through the FT232RL. It sends a heartbeat every second
+  /// and listens for the Teensy's replies, whether or not keyboard and mouse input is being forwarded.
+  /// </summary>
+  public interface ITeensyLink
+  {
+    /// <summary>What the Teensy last said about itself. For display only.</summary>
+    DestinationStatus Status { get; }
+
+    /// <summary>True while the FT232RL's port is open.</summary>
+    bool IsOpen { get; }
+
+    /// <summary>Why the port couldn't be opened, or why it closed; null when it's fine.</summary>
+    string PortError { get; }
+
+    /// <summary>Raised from a background thread when Status, IsOpen or PortError changes.</summary>
+    event EventHandler StatusChanged;
+
+    /// <summary>Opens the FT232RL's port (closing any other), or closes it when null.</summary>
+    void SetPort(string portName);
+
+    /// <summary>The Teensy's replies are ignored while it's plugged into this PC, where they mean nothing.</summary>
+    void SetTeensyOnThisPc(bool onThisPc);
+  }
+}

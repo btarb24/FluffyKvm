@@ -67,14 +67,14 @@ Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
    |-----|--------|---------|
    | Source | Ready (FT232RL on COMx) | Good to go |
    | Source | FT232RL not detected | Plug the FT232RL into the server PC |
-   | Destination | Connect to check the Teensy | The Teensy is checked only while connected |
+   | Source | FT232RL on COMx, but it couldn't be opened | Another program has the port open. Close it; the server retries every second. |
    | Destination | Teensy responding; the target PC is awake | Good to go |
    | Destination | Teensy responding; the target PC is asleep | The target PC has suspended its USB port |
    | Destination | Teensy responding, but no PC is using it as a keyboard | The Teensy has power but isn't set up by a PC, e.g. it's on a charger |
    | Destination | No reply from the Teensy | The target PC is off or has cut USB power, the Teensy is unplugged, the brown wire is loose, or the Teensy needs reflashing |
    | Destination | The Teensy is plugged into this PC | Move the Teensy to the target. Connect is blocked so it can't type back into the server. |
 
-   The Destination status is information only. A missing reply never disconnects you.
+   The Destination status is information only. A missing reply never disconnects you. In Teensy mode the server keeps the FT232RL's port open whenever it's plugged in, so the Teensy is checked before you connect too, and no other program can use the FT232RL while the server is running.
 
 3. Click **Connect**. The server's keyboard and mouse now control the target. **Disconnect** stops.
 
