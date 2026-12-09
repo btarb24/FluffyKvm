@@ -212,6 +212,18 @@ void syncLockKeys(int serverState) {
     myusb.Task();
 }
 
+// Windows scroll deltas come in 120ths of a notch; USB mice report whole notches. Touchpads and smooth
+// wheels send fractions of a notch, so keep the leftover and add it to the next delta instead of dropping it.
+int _verticalScrollRemainder;
+int _horizontalScrollRemainder;
+
+int takeScrollNotches(int &remainder, int delta) {
+  int total = remainder + delta;
+  int notches = constrain(total / 120, -127, 127);
+  remainder = total - notches * 120;
+  return notches;
+}
+
 void processMessage(String msg) {
   Serial.println(msg);
   int firstSep = msg.indexOf('_');
@@ -275,9 +287,17 @@ void processMessage(String msg) {
       break;
     }
 
-    case 5: { // MouseWheel
-      int delta = data.toInt();
-      Mouse.scroll(delta / 120);
+    case 5: { // MouseWheel (vertical)
+      int notches = takeScrollNotches(_verticalScrollRemainder, data.toInt());
+      if (notches)
+        Mouse.scroll(notches, 0);
+      break;
+    }
+
+    case 9: { // MouseHWheel (horizontal, positive = right)
+      int notches = takeScrollNotches(_horizontalScrollRemainder, data.toInt());
+      if (notches)
+        Mouse.scroll(0, notches);
       break;
     }
 

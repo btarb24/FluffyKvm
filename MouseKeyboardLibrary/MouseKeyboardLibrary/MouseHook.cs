@@ -15,6 +15,7 @@ namespace MouseKeyboardLibrary
       MouseUp,
       DoubleClick,
       MouseWheel,
+      MouseHWheel,
       MouseMove
     }
 
@@ -22,11 +23,14 @@ namespace MouseKeyboardLibrary
     public event EventHandler<HandleableMouseEventArgs> MouseUp;
     public event EventHandler<HandleableMouseEventArgs> MouseMove;
     public event EventHandler<HandleableMouseEventArgs> MouseWheel;
+    /// <summary>Horizontal scroll (tilt wheel, touchpad sideways swipe). Delta: positive = right.</summary>
+    public event EventHandler<HandleableMouseEventArgs> MouseHWheel;
 
     public event EventHandler Click;
     public event EventHandler DoubleClick;
 
     private const int WM_MOUSEWHEEL = 0x020A;
+    private const int WM_MOUSEHWHEEL = 0x020E;
     private const int WM_MOUSEMOVE = 0x200;
     private const int WM_LBUTTONDOWN = 0x201;
     private const int WM_RBUTTONDOWN = 0x204;
@@ -71,7 +75,7 @@ namespace MouseKeyboardLibrary
             (eventType == MouseEventType.DoubleClick ? 2 : 1),
             mouseHookStruct.pt.x,
             mouseHookStruct.pt.y,
-            (eventType == MouseEventType.MouseWheel ? (short)((mouseHookStruct.mouseData >> 16) & 0xffff) : 0));
+            (eventType == MouseEventType.MouseWheel || eventType == MouseEventType.MouseHWheel ? (short)((mouseHookStruct.mouseData >> 16) & 0xffff) : 0));
 
         // Prevent multiple Right Click events (this probably happens for popup menus)
         if (button == MouseButtons.Right && mouseHookStruct.flags != 0)
@@ -108,6 +112,15 @@ namespace MouseKeyboardLibrary
             {
               var args = new HandleableMouseEventArgs(e);
               MouseWheel.Invoke(this, args);
+              if (args.Handled)
+                return 1;
+            }
+            break;
+          case MouseEventType.MouseHWheel:
+            if (MouseHWheel != null)
+            {
+              var args = new HandleableMouseEventArgs(e);
+              MouseHWheel.Invoke(this, args);
               if (args.Handled)
                 return 1;
             }
@@ -181,6 +194,8 @@ namespace MouseKeyboardLibrary
           return MouseEventType.DoubleClick;
         case WM_MOUSEWHEEL:
           return MouseEventType.MouseWheel;
+        case WM_MOUSEHWHEEL:
+          return MouseEventType.MouseHWheel;
         case WM_MOUSEMOVE:
           return MouseEventType.MouseMove;
         default:

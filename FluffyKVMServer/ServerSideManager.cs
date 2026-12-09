@@ -50,6 +50,7 @@ namespace FluffyKVMServer
       _mouseHook.MouseDown += MouseHook_MouseDown;
       _mouseHook.MouseUp += MouseHook_MouseUp;
       _mouseHook.MouseWheel += MouseHook_MouseWheel;
+      _mouseHook.MouseHWheel += MouseHook_MouseHWheel;
     }
 
     private void KeyboardHook_ReportingResumed(object sender, EventArgs e)
@@ -212,6 +213,12 @@ namespace FluffyKVMServer
     private void MouseHook_MouseWheel(object sender, HandleableMouseEventArgs e)
     {
       SendMessage(MessageType.MouseWheel, $"{e.Delta}");
+      e.Handled = true;
+    }
+
+    private void MouseHook_MouseHWheel(object sender, HandleableMouseEventArgs e)
+    {
+      SendMessage(MessageType.MouseHWheel, $"{e.Delta}");
       e.Handled = true;
     }
 

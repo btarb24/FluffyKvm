@@ -345,6 +345,7 @@ namespace FluffyKVM
           case MessageType.MouseDown:
           case MessageType.MouseUp:
           case MessageType.MouseWheel:
+          case MessageType.MouseHWheel:
             showMessage = chkShowMouseMessages.IsChecked == true;
             break;
         }
@@ -382,6 +383,9 @@ namespace FluffyKVM
           break;
         case MessageType.MouseWheel:
           action = "mWh";
+          break;
+        case MessageType.MouseHWheel:
+          action = "mHWh";
           break;
         case MessageType.LockKeySync:
           action = "LockKeySync";

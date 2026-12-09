@@ -11,6 +11,7 @@
     MouseWheel = 5,
     LockKeySync = 6,
     StateChange = 7,
-    Heartbeat = 8 // Teensy only: "server still here", sent every second; no reply
+    Heartbeat = 8, // Teensy only: "server still here", sent every second; no reply
+    MouseHWheel = 9 // horizontal scroll; delta in 120ths of a notch, positive = right
   }
 }
