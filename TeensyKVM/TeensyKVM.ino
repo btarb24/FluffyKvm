@@ -10,8 +10,16 @@ USBSerial serialHost(myusb);  // Prolific USB-Serial adapter
 String _inputBuffer;
 boolean _isActive;
 boolean _jigglerEnabled;
-unsigned long _lastJiggle;
-const unsigned long _jiggleInterval = 4UL * 60UL * 1000UL; // 4 minutes in milliseconds
+// Jiggler: keeps the target awake through short breaks (bathroom, lunch) without locking.
+// Each gap between jiggles is random, so there's no fixed rhythm, and each jiggle moves the pointer a few
+// pixels and back so it doesn't drift. After an hour with no real input it stops, so the target still
+// locks normally if you've actually left.
+volatile unsigned long _lastInput;
+volatile unsigned long _lastJiggle;
+unsigned long _nextJiggleDelay;
+const unsigned long _jiggleMinDelay = 90UL * 1000UL;        // 1.5 minutes
+const unsigned long _jiggleMaxDelay = 270UL * 1000UL;       // 4.5 minutes (Teams goes Away at ~5)
+const unsigned long _jiggleGiveUpAfter = 60UL * 60UL * 1000UL; // 1 hour without real input
 unsigned long _lastMessage;
 // The server sends a heartbeat every second while running. If it goes quiet (unplugged, crashed), stop acting on
 // stale state: release anything held so no key or button stays stuck down on the target.
@@ -29,6 +37,7 @@ void setup() {
   Serial.begin(115200); // Debug
   Serial1.begin(115200); // FTDI
   myusb.begin();
+  randomSeed(analogRead(A0) ^ micros()); // A0 is unconnected; its noise seeds the jiggle timing
   Keyboard.begin();
   Mouse.begin();
 
@@ -38,6 +47,7 @@ void setup() {
   pinMode(YELLOW_LED_PIN, OUTPUT); //yellow
   pinMode(SWITCH_PIN, INPUT_PULLUP); //switch
   
+  scheduleNextJiggle();
   attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), evaluateJigglerSwitch, CHANGE);
 
   evaluateJigglerSwitch();
@@ -60,6 +70,7 @@ void loop() {
         digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
         setActive();
         processMessage(_inputBuffer);
+        _lastInput = now;
         _lastJiggle = now;
       }
       _inputBuffer = "";
@@ -73,9 +84,12 @@ void loop() {
     setInactive();
   }
 
-  if (_jigglerEnabled && now - _lastJiggle >= _jiggleInterval){
-    _lastJiggle = now;
+  // Fresh time: the switch interrupt may have updated _lastInput/_lastJiggle after `now` was taken.
+  unsigned long jiggleNow = millis();
+  if (_jigglerEnabled && jiggleNow - _lastInput < _jiggleGiveUpAfter && jiggleNow - _lastJiggle >= _nextJiggleDelay){
     jiggle();
+    _lastJiggle = millis();
+    scheduleNextJiggle();
   }
 
   digitalWrite(LED_BUILTIN, LOW);
@@ -88,7 +102,14 @@ void evaluateJigglerSwitch(){
     disableJiggler();
 }
 
+void scheduleNextJiggle(){
+  _nextJiggleDelay = random(_jiggleMinDelay, _jiggleMaxDelay + 1);
+}
+
 void enableJiggler(){
+  // Start the hour from when the switch is flipped, not from the last input.
+  _lastInput = millis();
+  _lastJiggle = millis();
   _jigglerEnabled = true;
   digitalWrite(YELLOW_LED_PIN, HIGH); 
   Serial.println("jiggler enabled");
@@ -100,17 +121,28 @@ void disableJiggler(){
   Serial.println("jiggler disabled");
 }
 
+// Move a few pixels in a random direction, one small step at a time, then retrace back to the start.
 void jiggle(){
   Serial.println("jiggle");
 
   int dx = random(-1, 2); // -1, 0, 1
-  int dy = random(-1, 2); // -1, 0, 1
+  int dy = random(-1, 2);
+  if (dx == 0 && dy == 0)
+    dx = random(0, 2) ? 1 : -1;
 
-  if (dx == 0 && dy == 0) {
-    dx = 1; // ensure at least some movement
+  int steps = random(2, 6);
+
+  for (int i = 0; i < steps; i++) {
+    Mouse.move(dx, dy);
+    delay(random(8, 25));
   }
 
-  Mouse.move(dx, dy, 0);
+  delay(random(60, 200));
+
+  for (int i = 0; i < steps; i++) {
+    Mouse.move(-dx, -dy);
+    delay(random(8, 25));
+  }
 }
 
 // Lock state bits in keyboard_leds, which the target PC sets to tell its keyboards which lock LEDs to light.

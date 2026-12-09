@@ -102,8 +102,11 @@ LEDs and jiggler (optional)
   Pin 4   yellow LED   jiggler enabled
   Pin 5   switch       to GND enables the jiggler (internal pull-up)
 
-The jiggler nudges the target's mouse by a pixel after 4 minutes without input, to keep it
-awake. It runs on the Teensy alone, whether or not the server is running.
+The jiggler keeps the target awake through short breaks so it doesn't lock. When there's been
+no real input, it moves the pointer a few pixels and back at random gaps of 1.5-4.5 minutes.
+After an hour without real input it stops, so the target still locks if you've actually left.
+The hour restarts with any real input or when the switch is turned on. It runs on the Teensy
+alone, whether or not the server is running. Timings are constants at the top of TeensyKVM.ino.
 
 
 Troubleshooting
