@@ -11,6 +11,14 @@ namespace FluffyKVM
   {
     private IManager _manager;
     private int _count;
+    private LaunchMode _launchMode;
+    private string _detectedPort;
+
+    // FTDI's USB vendor ID (FT232RL and friends). The FTDI driver reports it as
+    // "FTDIBUS\VID_0403+PID_6001+..." and the generic driver as "USB\VID_0403&PID_6001\...".
+    private const string FtdiVendorId = "VID_0403";
+    // Firmware on the Teensy reads Serial1 at this rate (TeensyKVM.ino).
+    private const string TeensyBaudRate = "115200";
 
     public event EventHandler<StartSerialEventArgs> StartSerialRequested;
     public event EventHandler<StartNetworkEventArgs> StartNetworkRequested;
@@ -26,29 +34,73 @@ namespace FluffyKVM
       if (launchMode == LaunchMode.Client)
         pnlServerConfigs.Visibility = Visibility.Collapsed;
 
+      _launchMode = launchMode;
+
       PopulatePorts();
       LoadConfig();
+      SelectDetectedPort();
 
       this.Closing += Window_Closing;
     }
 
     private void PopulatePorts()
     {
-      using (var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_PnPEntity WHERE Caption like '%(COM%'"))
+      cmbSerialPort.Items.Clear();
+      _detectedPort = null;
+      string prolificPort = null;
+
+      using (var searcher = new ManagementObjectSearcher("SELECT Caption, PNPDeviceID FROM Win32_PnPEntity WHERE Caption like '%(COM%'"))
       {
-        var portnames = SerialPort.GetPortNames();
-        var ports = searcher.Get().Cast<ManagementBaseObject>().ToList().Select(p => p["Caption"].ToString());
+        var devices = searcher.Get().Cast<ManagementBaseObject>()
+          .Select(d => new { Caption = d["Caption"]?.ToString() ?? "", DeviceId = d["PNPDeviceID"]?.ToString() ?? "" })
+          .ToList();
 
-        var portList = portnames.Select(n => n + " - " + ports.FirstOrDefault(s => s.Contains(n))).ToList();
-
-        foreach (string port in portList)
+        foreach (var portName in SerialPort.GetPortNames().OrderBy(n => n.Length).ThenBy(n => n))
         {
-          cmbSerialPort.Items.Add(port);
+          // Match "(COM1)" exactly so COM1 doesn't pick up COM10's device.
+          var device = devices.FirstOrDefault(d => d.Caption.Contains("(" + portName + ")"));
+          var item = portName + " - " + device?.Caption;
+          cmbSerialPort.Items.Add(item);
 
-          if (port.Contains("Prolific PL2303GT"))
-            cmbSerialPort.SelectedItem = port;
+          if (device == null)
+            continue;
+
+          if (_detectedPort == null && device.DeviceId.IndexOf(FtdiVendorId, StringComparison.OrdinalIgnoreCase) >= 0)
+            _detectedPort = item;
+
+          if (prolificPort == null && device.Caption.Contains("Prolific PL2303GT"))
+            prolificPort = item;
         }
       }
+
+      // The server talks to the Teensy through the FT232RL; the client's null modem cable is Prolific.
+      if (_launchMode == LaunchMode.Client || _detectedPort == null)
+        _detectedPort = prolificPort;
+
+      if (_detectedPort != null)
+        cmbSerialPort.SelectedItem = _detectedPort;
+
+      txtPortStatus.Text = _detectedPort != null
+        ? "Detected " + _detectedPort.Split(' ').First()
+        : (_launchMode == LaunchMode.Server ? "FT232RL not found" : "Adapter not found");
+    }
+
+    // Runs after LoadConfig so a detected adapter wins over a saved COM number that may have changed.
+    private void SelectDetectedPort()
+    {
+      if (_detectedPort == null)
+        return;
+
+      cmbSerialPort.SelectedItem = _detectedPort;
+
+      if (_launchMode == LaunchMode.Server && _detectedPort.IndexOf("Prolific", StringComparison.OrdinalIgnoreCase) < 0)
+        cmbBaudRate.Text = TeensyBaudRate;
+    }
+
+    private void BtnRefreshPorts_Click(object sender, RoutedEventArgs e)
+    {
+      PopulatePorts();
+      SelectDetectedPort();
     }
 
     private void Start()
@@ -65,7 +117,13 @@ namespace FluffyKVM
       {
         if (protocol == TransportProtocol.USB)
         {
-          var port = (cmbSerialPort.SelectionBoxItem as string).Split(' ').FirstOrDefault();
+          if (!(cmbSerialPort.SelectedItem is string selectedPort))
+          {
+            MessageBox.Show("No serial port selected. Plug in the FT232RL and click Refresh.", "Error");
+            return;
+          }
+
+          var port = selectedPort.Split(' ').FirstOrDefault();
           var baudRate = int.Parse(cmbBaudRate.SelectionBoxItem as string);
           var args = new StartSerialEventArgs(port, baudRate);
 
