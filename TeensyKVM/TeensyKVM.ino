@@ -12,6 +12,10 @@ boolean _isActive;
 boolean _jigglerEnabled;
 unsigned long _lastJiggle;
 const unsigned long _jiggleInterval = 4UL * 60UL * 1000UL; // 4 minutes in milliseconds
+unsigned long _lastMessage;
+// The server sends a heartbeat every second while running. If it goes quiet (unplugged, crashed), stop acting on
+// stale state: release anything held so no key or button stays stuck down on the target.
+const unsigned long _serverSilenceTimeout = 3000;
 
 //ground = C - Black
 //RX1 = 0 Red
@@ -48,14 +52,25 @@ void loop() {
   while (Serial1.available() > 0) {
     char c = Serial1.read();
     if (c == '\n') {
-      digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
-      setActive();
-      processMessage(_inputBuffer);
-      _lastJiggle = now;
+      _lastMessage = now;
+
+      // Heartbeats aren't input: they only prove the server is still there, so they don't wake the
+      // LEDs or postpone the jiggler.
+      if (!_inputBuffer.startsWith("8_")) {
+        digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
+        setActive();
+        processMessage(_inputBuffer);
+        _lastJiggle = now;
+      }
       _inputBuffer = "";
     } else {
       _inputBuffer += c;
     }
+  }
+
+  if (_isActive && now - _lastMessage >= _serverSilenceTimeout) {
+    Serial.println("Server went silent");
+    setInactive();
   }
 
   if (_jigglerEnabled && now - _lastJiggle >= _jiggleInterval){

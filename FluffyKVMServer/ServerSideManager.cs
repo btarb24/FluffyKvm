@@ -15,6 +15,7 @@ namespace FluffyKVMServer
     private IBroadcaster _broadcaster;
     private Point? _lastPoint;
     private bool _connectionLost;
+    private readonly object _connectionLostLock = new object();
 
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
     public event EventHandler<string> ConnectionLost;
@@ -54,12 +55,13 @@ namespace FluffyKVMServer
       _keyboardHook.SetRepeatedModifierSuppression(suppress);
     }
 
-    public void StartSerial(string port, int baudRate)
+    public void StartSerial(string port, int baudRate, bool teensy)
     {
       if (_broadcaster != null)
         return;
       
-      _broadcaster = new SerialBroadcaster(port, baudRate);
+      _broadcaster = teensy ? new TeensyBroadcaster(port, baudRate) : new SerialBroadcaster(port, baudRate);
+      _broadcaster.ConnectionLost += (s, reason) => ReportConnectionLost(reason);
 
       Start();
     }
@@ -195,6 +197,21 @@ namespace FluffyKVMServer
       SendMessage(MessageType.LockKeySync, $"{(int)states}");
     }
 
+    // Usually called from inside a Windows input hook or a timer thread, so don't stop the hooks or show UI
+    // here: just report it once and let the window shut things down on its own thread.
+    private void ReportConnectionLost(string reason)
+    {
+      lock (_connectionLostLock)
+      {
+        if (_connectionLost)
+          return;
+
+        _connectionLost = true;
+      }
+
+      ConnectionLost?.Invoke(this, reason);
+    }
+
     private void SendMessage(MessageType messageType, string message)
     {
       if (_connectionLost || _broadcaster == null)
@@ -208,10 +225,7 @@ namespace FluffyKVMServer
       }
       catch (Exception ex)
       {
-        // Usually called from inside a Windows input hook, so don't stop the hooks or show UI here:
-        // just report it once and let the window shut things down on its own thread.
-        _connectionLost = true;
-        ConnectionLost?.Invoke(this, ex.Message);
+        ReportConnectionLost(ex.Message);
         return;
       }
 

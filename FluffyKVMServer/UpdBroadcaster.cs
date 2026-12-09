@@ -10,6 +10,9 @@ namespace FluffyKVMServer
     private readonly Socket _socket;
     private readonly IPEndPoint _endpoint;
 
+    // Send failures surface as exceptions from SendMessageToListener instead.
+    public event EventHandler<string> ConnectionLost { add { } remove { } }
+
     public UdpBroadcaster(IPAddress destinationIp, int port)
     {
       _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);

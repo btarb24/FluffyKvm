@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
@@ -7,6 +8,9 @@ namespace FluffyKVMServer
   public class TcpBroadcaster : IBroadcaster
   {
     private readonly TcpClient _tcpClient;
+
+    // Send failures surface as exceptions from SendMessageToListener instead.
+    public event EventHandler<string> ConnectionLost { add { } remove { } }
 
     public TcpBroadcaster(IPAddress destinationIp, int port)
     {

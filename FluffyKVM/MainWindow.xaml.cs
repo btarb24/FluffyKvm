@@ -13,6 +13,10 @@ namespace FluffyKVM
     private IManager _manager;
     private int _count;
     private string _teensyPort;
+    private bool _teensyOnThisPc;
+
+    // The Teensy's USB vendor ID (PJRC). Seeing it here means the Teensy is plugged into the server.
+    private const string TeensyVendorId = "VID_16C0";
     private string _usbBaudRate;
 
     // FTDI's USB vendor ID (FT232RL and friends). The FTDI driver reports it as
@@ -42,7 +46,7 @@ namespace FluffyKVM
       }
 
       PopulatePorts();
-      DetectTeensyPort();
+      UpdateTeensyStatus();
       LoadConfig();
       UpdateProtocolPanels();
 
@@ -91,27 +95,44 @@ namespace FluffyKVM
       }
     }
 
-    private void DetectTeensyPort()
+    private static bool IsTeensyPluggedIntoThisPc()
+    {
+      using (var searcher = new ManagementObjectSearcher("SELECT PNPDeviceID FROM Win32_PnPEntity WHERE PNPDeviceID LIKE '%VID[_]16C0%'"))
+      {
+        return searcher.Get().Cast<ManagementBaseObject>()
+          .Any(d => (d["PNPDeviceID"]?.ToString() ?? "").IndexOf(TeensyVendorId, StringComparison.OrdinalIgnoreCase) >= 0);
+      }
+    }
+
+    // Works out where the FT232RL and Teensy are plugged in and says what to do about it.
+    private void UpdateTeensyStatus()
     {
       _teensyPort = GetSerialDevices()
         .FirstOrDefault(d => d.DeviceId.IndexOf(FtdiVendorId, StringComparison.OrdinalIgnoreCase) >= 0)
         ?.PortName;
+      _teensyOnThisPc = IsTeensyPluggedIntoThisPc();
 
-      if (_teensyPort != null)
-      {
-        txtTeensyPortStatus.Text = "Detected on " + _teensyPort;
-        txtTeensyPortStatus.Foreground = Brushes.Green;
-      }
+      if (_teensyOnThisPc && _teensyPort == null)
+        SetTeensyStatus(Brushes.OrangeRed, "The USB cables are swapped: the Teensy is plugged into this PC. Plug the FT232RL into this PC and the Teensy into the target PC.");
+      else if (_teensyOnThisPc)
+        SetTeensyStatus(Brushes.OrangeRed, "The Teensy is plugged into this PC. Move it to the target PC; only the FT232RL belongs on this one.");
+      else if (_teensyPort == null)
+        SetTeensyStatus(Brushes.Red, "FT232RL not detected. Plug it into this PC.");
+      else if (_manager != null)
+        SetTeensyStatus(Brushes.Green, $"Connected (FT232RL on {_teensyPort})");
       else
-      {
-        txtTeensyPortStatus.Text = "Not detected";
-        txtTeensyPortStatus.Foreground = Brushes.Red;
-      }
+        SetTeensyStatus(Brushes.Green, $"Ready (FT232RL on {_teensyPort})");
+    }
+
+    private void SetTeensyStatus(Brush color, string text)
+    {
+      txtTeensyPortStatus.Foreground = color;
+      txtTeensyPortStatus.Text = text;
     }
 
     private void BtnRefreshPorts_Click(object sender, RoutedEventArgs e)
     {
-      DetectTeensyPort();
+      UpdateTeensyStatus();
     }
 
     private void Start()
@@ -128,14 +149,15 @@ namespace FluffyKVM
       {
         if (protocol == TransportProtocol.Teensy)
         {
-          DetectTeensyPort();
-          if (_teensyPort == null)
+          UpdateTeensyStatus();
+          if (_teensyOnThisPc || _teensyPort == null)
           {
-            MessageBox.Show("The FT232RL was not detected. Plug it into this PC and click Refresh.", "Error");
+            // With the Teensy on this PC, its keystrokes would be captured and sent right back to it.
+            MessageBox.Show(txtTeensyPortStatus.Text, "Can't start", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
           }
 
-          var args = new StartSerialEventArgs(_teensyPort, int.Parse(TeensyBaudRate));
+          var args = new StartSerialEventArgs(_teensyPort, int.Parse(TeensyBaudRate), isTeensy: true);
 
           StartSerialRequested?.Invoke(this, args);
 
@@ -176,6 +198,8 @@ namespace FluffyKVM
         // e.g. the COM port vanished or is in use, or the TCP receiver isn't listening.
         _manager = null;
         MessageBox.Show("Could not start: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        if (protocol == TransportProtocol.Teensy)
+          UpdateTeensyStatus();
         return;
       }
 
@@ -184,6 +208,9 @@ namespace FluffyKVM
 
       pnlSetup.IsEnabled = false;
       btnStop.IsEnabled = true;
+
+      if (protocol == TransportProtocol.Teensy)
+        UpdateTeensyStatus();
 
       SaveConfig();
     }
@@ -209,9 +236,9 @@ namespace FluffyKVM
         if (_manager != sender)
           return;
 
-        var device = GetProtocol() == TransportProtocol.Teensy ? "the FT232RL" : "the receiver";
+        var device = GetProtocol() == TransportProtocol.Teensy ? "the Teensy" : "the receiver";
         Stop();
-        DetectTeensyPort();
+        UpdateTeensyStatus();
 
         MessageBox.Show(
           $"Lost connection to {device}, so keyboard and mouse capture has stopped.\n\n{reason}",
@@ -366,6 +393,7 @@ namespace FluffyKVM
     private void BtnStop_Click(object sender, RoutedEventArgs e)
     {
       Stop();
+      UpdateTeensyStatus();
     }
 
     private TransportProtocol GetProtocol()

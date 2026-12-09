@@ -86,6 +86,7 @@
     <Compile Include="IBroadcaster.cs" />
     <Compile Include="SerialBroadcaster.cs" />
     <Compile Include="ServerSideManager.cs" />
+    <Compile Include="TeensyBroadcaster.cs" />
     <Compile Include="TcpBroadcaster.cs" />
     <Compile Include="UpdBroadcaster.cs" />
     <Compile Include="App.xaml.cs">

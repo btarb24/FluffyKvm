@@ -47,7 +47,7 @@ namespace FluffyKVMServer
     private void Window_StartSerialRequested(object sender, StartSerialEventArgs e)
     {
       var server = CreateManager(sender);
-      server.StartSerial(e.ComPort, e.BaudRate);
+      server.StartSerial(e.ComPort, e.BaudRate, e.IsTeensy);
       
       e.Manager = server;
       _manager = server;

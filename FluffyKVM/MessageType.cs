@@ -10,6 +10,7 @@
     MouseUp = 4,
     MouseWheel = 5,
     LockKeySync = 6,
-    StateChange = 7
+    StateChange = 7,
+    Heartbeat = 8 // Teensy only: "server still here", sent every second; no reply
   }
 }

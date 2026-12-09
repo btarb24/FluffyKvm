@@ -28,11 +28,11 @@
           <TextBlock>Serial port:</TextBlock>
           <ComboBox x:Name="cmbSerialPort" VerticalAlignment="Center" Width="250" Margin="7,0,0,0"></ComboBox>
         </StackPanel>
-        <StackPanel x:Name="pnlTeensyPortRow" Orientation="Horizontal">
-          <TextBlock>FT232RL:</TextBlock>
-          <TextBlock x:Name="txtTeensyPortStatus" VerticalAlignment="Center" Margin="7,0,0,0" FontWeight="SemiBold"></TextBlock>
-          <Button x:Name="btnRefreshPorts" Margin="10,0,0,0" Padding="6,0" Click="BtnRefreshPorts_Click">Refresh</Button>
-        </StackPanel>
+        <DockPanel x:Name="pnlTeensyPortRow">
+          <TextBlock DockPanel.Dock="Left">Teensy:</TextBlock>
+          <Button x:Name="btnRefreshPorts" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="10,0,0,0" Padding="6,0" Click="BtnRefreshPorts_Click">Refresh</Button>
+          <TextBlock x:Name="txtTeensyPortStatus" Margin="7,0,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"></TextBlock>
+        </DockPanel>
         <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
           <TextBlock>Baud rate:</TextBlock>
           <ComboBox x:Name="cmbBaudRate" Width="100" Margin="7,0,0,0">
