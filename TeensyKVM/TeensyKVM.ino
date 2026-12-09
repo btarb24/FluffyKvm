@@ -267,9 +267,10 @@ int vkToHid(int vk) {
 
     // Modifiers
     case 0xA0: return KEY_LEFT_SHIFT; case 0xA1: return KEY_RIGHT_SHIFT;
-    case 0xA2: return KEY_LEFT_CTRL;
+    case 0xA2: return KEY_LEFT_CTRL;  case 0xA3: return KEY_RIGHT_CTRL; // Right Ctrl is the server's bail-out key, so it isn't normally sent
     case 0xA4: return KEY_LEFT_ALT;   case 0xA5: return KEY_RIGHT_ALT;
-    case 0x5B: return KEY_LEFT_GUI;
+    case 0x5B: return KEY_LEFT_GUI;   case 0x5C: return KEY_RIGHT_GUI;
+    case 0x5D: return KEY_MENU;       case 0x13: return KEY_PAUSE;
 
     // Multimedia keys (Consumer HID)
     case 0xAD: return KEY_MEDIA_MUTE;       case 0xAE: return KEY_MEDIA_VOLUME_DEC; case 0xAF: return KEY_MEDIA_VOLUME_INC;
