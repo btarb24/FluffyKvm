@@ -3,7 +3,11 @@ using MouseKeyboardLibrary;
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Collections.Generic;
 using System.Net;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace FluffyKVMServer
@@ -16,6 +20,15 @@ namespace FluffyKVMServer
     private Point? _lastPoint;
     private bool _connectionLost;
     private readonly object _connectionLostLock = new object();
+    private CancellationTokenSource _typingCancellation;
+
+    // Pause between typed characters. The Teensy's serial receive buffer is only 64 bytes and each
+    // character is up to four key messages, so typing has to stay slower than it can turn them into
+    // USB reports. (Windows' timer rounds this up to ~16 ms: roughly 60 characters a second.)
+    private const int TypingDelayMs = 8;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern short VkKeyScan(char ch);
 
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
     public event EventHandler<string> ConnectionLost;
@@ -109,6 +122,7 @@ namespace FluffyKVMServer
 
     public void Stop()
     {
+      _typingCancellation?.Cancel();
       _keyboardHook.Stop();
       _mouseHook.Stop();
 
@@ -215,6 +229,79 @@ namespace FluffyKVMServer
       SendMessage(MessageType.LockKeySync, $"{(int)states}");
     }
 
+    public void TypeTextAndResume(string text)
+    {
+      // Read Caps Lock before resuming: the receiver's Caps Lock is kept in sync with this PC's.
+      var keystrokes = PlanKeystrokes(text, Control.IsKeyLocked(Keys.CapsLock));
+
+      _keyboardHook.ResumeReporting();
+
+      _typingCancellation?.Cancel();
+      var cancellation = _typingCancellation = new CancellationTokenSource();
+      Task.Run(() => TypeKeystrokes(keystrokes, cancellation.Token));
+    }
+
+    private static List<(Keys Key, bool Shift)> PlanKeystrokes(string text, bool capsLockOn)
+    {
+      var keystrokes = new List<(Keys Key, bool Shift)>();
+
+      foreach (var c in text.Replace("\r\n", "\n").Replace('\r', '\n'))
+      {
+        if (c == '\n')
+        {
+          keystrokes.Add((Keys.Return, false));
+          continue;
+        }
+
+        if (c == '\t')
+        {
+          keystrokes.Add((Keys.Tab, false));
+          continue;
+        }
+
+        // Low byte: virtual key. High byte: 1 = Shift, 2 = Ctrl, 4 = Alt. -1 = no key makes this character.
+        var scan = VkKeyScan(c);
+        if (scan == -1)
+          continue;
+
+        var key = (Keys)(scan & 0xFF);
+        var modifiers = (scan >> 8) & 0xFF;
+
+        // Ctrl/Alt (AltGr) characters belong to non-US layouts; the Teensy types as a US keyboard.
+        if ((modifiers & 0x6) != 0)
+          continue;
+
+        var shift = (modifiers & 0x1) != 0;
+        if (capsLockOn && key >= Keys.A && key <= Keys.Z)
+          shift = !shift;
+
+        keystrokes.Add((key, shift));
+      }
+
+      return keystrokes;
+    }
+
+    private void TypeKeystrokes(List<(Keys Key, bool Shift)> keystrokes, CancellationToken cancellation)
+    {
+      foreach (var (key, shift) in keystrokes)
+      {
+        // Right Ctrl (pause) is the way to stop a long paste early.
+        if (cancellation.IsCancellationRequested || !IsForwarding || _connectionLost)
+          return;
+
+        if (shift)
+          SendMessage(MessageType.KeyDown, $"{(int)Keys.LShiftKey}");
+
+        SendMessage(MessageType.KeyDown, $"{(int)key}");
+        SendMessage(MessageType.KeyUp, $"{(int)key}");
+
+        if (shift)
+          SendMessage(MessageType.KeyUp, $"{(int)Keys.LShiftKey}");
+
+        Thread.Sleep(TypingDelayMs);
+      }
+    }
+
     // Usually called from inside a Windows input hook or a timer thread, so don't stop the hooks or show UI
     // here: just report it once and let the window shut things down on its own thread.
     private void ReportConnectionLost(string reason)
@@ -232,14 +319,16 @@ namespace FluffyKVMServer
 
     private void SendMessage(MessageType messageType, string message)
     {
-      if (_connectionLost || _broadcaster == null)
+      // Clipboard typing sends from a background thread, so Stop can clear this at any moment.
+      var broadcaster = _broadcaster;
+      if (_connectionLost || broadcaster == null)
         return;
 
       var msgToSend = $"{(int)messageType}_{message}";
 
       try
       {
-        _broadcaster.SendMessageToListener(msgToSend);
+        broadcaster.SendMessageToListener(msgToSend);
       }
       catch (Exception ex)
       {

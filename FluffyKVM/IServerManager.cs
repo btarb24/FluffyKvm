@@ -13,5 +13,11 @@ namespace FluffyKVM
 
     /// <summary>Resumes forwarding and sends Ctrl+Alt+Delete to the receiver.</summary>
     void SendCtrlAltDeleteAndResume();
+
+    /// <summary>
+    /// Resumes forwarding and types the text on the receiver in the background. Characters with no key on
+    /// this PC's keyboard layout are skipped. Pausing forwarding (Right Ctrl) or stopping cancels it.
+    /// </summary>
+    void TypeTextAndResume(string text);
   }
 }

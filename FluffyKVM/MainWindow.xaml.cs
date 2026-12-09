@@ -215,8 +215,8 @@ namespace FluffyKVM
       if (_manager is IServerManager serverManager)
       {
         serverManager.ForwardingChanged += ServerManager_ForwardingChanged;
-        btnCtrlAltDel.IsEnabled = !serverManager.IsForwarding;
-        btnCtrlAltDel.Visibility = Visibility.Visible;
+        SetServerActionsEnabled(!serverManager.IsForwarding);
+        pnlServerActions.Visibility = Visibility.Visible;
       }
 
       SaveConfig();
@@ -227,8 +227,8 @@ namespace FluffyKVM
       pnlSetup.IsEnabled = true;
       btnStop.IsEnabled = false;
 
-      btnCtrlAltDel.Visibility = Visibility.Collapsed;
-      btnCtrlAltDel.IsEnabled = false;
+      pnlServerActions.Visibility = Visibility.Collapsed;
+      SetServerActionsEnabled(false);
 
       if (_manager is IServerManager serverManager)
         serverManager.ForwardingChanged -= ServerManager_ForwardingChanged;
@@ -247,8 +247,54 @@ namespace FluffyKVM
       Dispatcher.BeginInvoke(new Action(() =>
       {
         if (_manager == sender)
-          btnCtrlAltDel.IsEnabled = !forwarding;
+          SetServerActionsEnabled(!forwarding);
       }));
+    }
+
+    private void SetServerActionsEnabled(bool enabled)
+    {
+      btnCtrlAltDel.IsEnabled = enabled;
+      btnSendClipboard.IsEnabled = enabled;
+    }
+
+    // Roughly how fast ServerSideManager types, for the long-paste warning.
+    private const int TypedCharactersPerSecond = 60;
+    private const int LongPasteCharacters = 500;
+
+    private void BtnSendClipboard_Click(object sender, RoutedEventArgs e)
+    {
+      if (!(_manager is IServerManager serverManager))
+        return;
+
+      string text;
+      try
+      {
+        text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+      }
+      catch (System.Runtime.InteropServices.COMException)
+      {
+        MessageBox.Show("Couldn't read the clipboard; another program is using it. Try again.", "Send Clipboard");
+        return;
+      }
+
+      if (string.IsNullOrEmpty(text))
+      {
+        MessageBox.Show("The clipboard doesn't contain any text.", "Send Clipboard");
+        return;
+      }
+
+      // Ask now: once forwarding resumes, the mouse drives the target and this window can't be clicked.
+      if (text.Length > LongPasteCharacters)
+      {
+        var seconds = Math.Max(1, text.Length / TypedCharactersPerSecond);
+        var answer = MessageBox.Show(
+          $"Type {text.Length:N0} characters on the target? It will take about {seconds:N0} seconds. Press Right Ctrl to stop early.",
+          "Send Clipboard", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+          return;
+      }
+
+      serverManager.TypeTextAndResume(text);
     }
 
     private void BtnCtrlAltDel_Click(object sender, RoutedEventArgs e)
