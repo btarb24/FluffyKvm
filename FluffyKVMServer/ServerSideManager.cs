@@ -117,8 +117,6 @@ namespace FluffyKVMServer
 
     private void KeyboardHook_KeyDown(object sender, KeyEventArgs e)
     {
-      //Console.WriteLine($"KeyDown: {e.KeyData} shift: {e.Shift}  modifiers: {e.Modifiers}");
-      
       if (_lockKeys.Contains(e.KeyCode))
         return;
 
@@ -129,8 +127,6 @@ namespace FluffyKVMServer
 
     private void KeyboardHook_KeyUp(object sender, KeyEventArgs e)
     {
-      Console.WriteLine($"KeyUp: {e.KeyData}");
-
       if (_lockKeys.Contains(e.KeyCode))
       {
         SyncKeyLocks();
