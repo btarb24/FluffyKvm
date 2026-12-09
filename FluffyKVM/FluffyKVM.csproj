@@ -52,6 +52,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="IManager.cs" />
+    <Compile Include="IServerManager.cs" />
     <Compile Include="InputSimulator.cs" />
     <Compile Include="LaunchMode.cs" />
     <Compile Include="LockKeyStates.cs" />

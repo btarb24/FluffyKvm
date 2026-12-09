@@ -212,6 +212,13 @@ namespace FluffyKVM
       if (protocol == TransportProtocol.Teensy)
         UpdateTeensyStatus();
 
+      if (_manager is IServerManager serverManager)
+      {
+        serverManager.ForwardingChanged += ServerManager_ForwardingChanged;
+        btnCtrlAltDel.IsEnabled = !serverManager.IsForwarding;
+        btnCtrlAltDel.Visibility = Visibility.Visible;
+      }
+
       SaveConfig();
     }
 
@@ -220,12 +227,33 @@ namespace FluffyKVM
       pnlSetup.IsEnabled = true;
       btnStop.IsEnabled = false;
 
+      btnCtrlAltDel.Visibility = Visibility.Collapsed;
+      btnCtrlAltDel.IsEnabled = false;
+
+      if (_manager is IServerManager serverManager)
+        serverManager.ForwardingChanged -= ServerManager_ForwardingChanged;
+
       if (_manager != null)
       {
         _manager.ConnectionLost -= Manager_ConnectionLost;
         _manager.Stop();
       }
       _manager = null;
+    }
+
+    // Clickable only while forwarding is paused: while forwarding, the mouse is driving the target anyway.
+    private void ServerManager_ForwardingChanged(object sender, bool forwarding)
+    {
+      Dispatcher.BeginInvoke(new Action(() =>
+      {
+        if (_manager == sender)
+          btnCtrlAltDel.IsEnabled = !forwarding;
+      }));
+    }
+
+    private void BtnCtrlAltDel_Click(object sender, RoutedEventArgs e)
+    {
+      (_manager as IServerManager)?.SendCtrlAltDeleteAndResume();
     }
 
     private void Manager_ConnectionLost(object sender, string reason)

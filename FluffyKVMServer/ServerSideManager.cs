@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace FluffyKVMServer
 {
-  public class ServerSideManager : IManager
+  public class ServerSideManager : IServerManager
   {
     private readonly MouseHook _mouseHook = new MouseHook();
     private readonly KeyboardHook _keyboardHook = new KeyboardHook();
@@ -19,6 +19,9 @@ namespace FluffyKVMServer
 
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
     public event EventHandler<string> ConnectionLost;
+    public event EventHandler<bool> ForwardingChanged;
+
+    public bool IsForwarding => _keyboardHook.ReportingEnabled;
     //give a bailout key to give control of server back in case of exceptional situation
     private const Keys _toggleControl = Keys.RControlKey;
     private readonly Keys[] _lockKeys = new[] { Keys.CapsLock, Keys.NumLock, Keys.Scroll };
@@ -42,12 +45,27 @@ namespace FluffyKVMServer
       SendMessage(MessageType.StateChange, "1");
       // Lock keys may have been toggled on the server while forwarding was paused.
       SyncKeyLocks();
+      ForwardingChanged?.Invoke(this, true);
     }
 
     private void KeyboardHook_ReportingPaused(object sender, EventArgs e)
     {
       _mouseHook.Enabled = false;
       SendMessage(MessageType.StateChange, "0");
+      ForwardingChanged?.Invoke(this, false);
+    }
+
+    // Windows never lets a keyboard hook intercept Ctrl+Alt+Delete, so the window offers a button for it.
+    public void SendCtrlAltDeleteAndResume()
+    {
+      _keyboardHook.ResumeReporting();
+
+      SendMessage(MessageType.KeyDown, $"{(int)Keys.LControlKey}");
+      SendMessage(MessageType.KeyDown, $"{(int)Keys.LMenu}");
+      SendMessage(MessageType.KeyDown, $"{(int)Keys.Delete}");
+      SendMessage(MessageType.KeyUp, $"{(int)Keys.Delete}");
+      SendMessage(MessageType.KeyUp, $"{(int)Keys.LMenu}");
+      SendMessage(MessageType.KeyUp, $"{(int)Keys.LControlKey}");
     }
 
     public void SetRepeatedModifierSuppression(bool suppress)
