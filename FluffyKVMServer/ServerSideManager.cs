@@ -92,6 +92,9 @@ namespace FluffyKVMServer
       _keyboardHook.Stop();
       _mouseHook.Stop();
 
+      // Tell the receiver we're done so it releases any keys or buttons still held.
+      SendMessage(MessageType.StateChange, "0");
+
       try
       {
         _broadcaster?.Dispose();

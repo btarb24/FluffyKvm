@@ -233,6 +233,11 @@ void setActive(){
 void setInactive(){
   Serial.println("Server inactive");
   _isActive = false;
+
+  // The server won't send releases for anything held when it paused or stopped, so let go of everything.
+  Keyboard.releaseAll();
+  Mouse.release(MOUSE_ALL);
+
   digitalWrite(RED_LED_PIN, HIGH);
   digitalWrite(GREEN_LED_PIN, LOW); 
 }
