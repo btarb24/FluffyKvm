@@ -12,6 +12,9 @@ namespace FluffyKVMClient
     
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
 
+    // The client only receives, so it has no send failures to report.
+    public event EventHandler<string> ConnectionLost { add { } remove { } }
+
     public ClientSideManager()
     {
       //     Microsoft.Win32.SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;

@@ -14,8 +14,10 @@ namespace FluffyKVMServer
     private readonly KeyboardHook _keyboardHook = new KeyboardHook();
     private IBroadcaster _broadcaster;
     private Point? _lastPoint;
+    private bool _connectionLost;
 
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
+    public event EventHandler<string> ConnectionLost;
     //give a bailout key to give control of server back in case of exceptional situation
     private const Keys _toggleControl = Keys.RControlKey;
     private readonly Keys[] _lockKeys = new[] { Keys.CapsLock, Keys.NumLock, Keys.Scroll };
@@ -88,7 +90,14 @@ namespace FluffyKVMServer
       _keyboardHook.Stop();
       _mouseHook.Stop();
 
-      _broadcaster.Dispose();
+      try
+      {
+        _broadcaster?.Dispose();
+      }
+      catch (Exception)
+      {
+        // Already disconnected; nothing left to clean up.
+      }
       _broadcaster = null;
 
 
@@ -187,9 +196,23 @@ namespace FluffyKVMServer
 
     private void SendMessage(MessageType messageType, string message)
     {
+      if (_connectionLost || _broadcaster == null)
+        return;
+
       var msgToSend = $"{(int)messageType}_{message}";
 
-      _broadcaster.SendMessageToListener(msgToSend);
+      try
+      {
+        _broadcaster.SendMessageToListener(msgToSend);
+      }
+      catch (Exception ex)
+      {
+        // Usually called from inside a Windows input hook, so don't stop the hooks or show UI here:
+        // just report it once and let the window shut things down on its own thread.
+        _connectionLost = true;
+        ConnectionLost?.Invoke(this, ex.Message);
+        return;
+      }
 
       MessageActivity?.Invoke(this, new MessageActivityEventArgs(messageType, msgToSend));
     }

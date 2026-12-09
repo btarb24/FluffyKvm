@@ -1,53 +1,41 @@
 ﻿using System;
+using System.IO;
 using System.IO.Ports;
-using System.Linq;
-using System.Management;
 
 namespace FluffyKVMServer
 {
   public class SerialBroadcaster : IBroadcaster
   {
-    SerialPort _serialPort;
+    private readonly SerialPort _serialPort;
+    private readonly Stream _baseStream;
 
     public SerialBroadcaster(string port, int baudRate)
     {
-      _serialPort = new SerialPort(port, baudRate);
+      _serialPort = new SerialPort(port, baudRate) { WriteTimeout = 1000 };
       _serialPort.Open();
+
+      // If a USB serial adapter is unplugged while open, the stream's finalizer throws on the
+      // finalizer thread and takes the whole process down. Dispose cleans up instead.
+      _baseStream = _serialPort.BaseStream;
+      GC.SuppressFinalize(_baseStream);
     }
 
     public void Dispose()
     {
-      _serialPort.Dispose();
-    }
-
-    public void SendMessageToListener(string msg)
-    {
       try
       {
-        if (!_serialPort.IsOpen)
-          _serialPort.Open();
-
-        _serialPort.Write(msg + '\n');
+        _serialPort.Dispose();
       }
-      catch { }
+      catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ObjectDisposedException)
+      {
+        // The device is already gone.
+      }
     }
 
-    private string FindProlificCOMPort()
+    // Throws if the port is gone (e.g. the adapter was unplugged); ServerSideManager handles it.
+    public void SendMessageToListener(string msg)
     {
-      using (var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_PnPEntity WHERE Caption like '%(COM%'"))
-      {
-        var comPorts = SerialPort.GetPortNames();
-        var portDescriptions = searcher.Get().Cast<ManagementBaseObject>().ToList().Select(p => p["Caption"].ToString());
-
-        foreach (var comPort in comPorts)
-        {
-          var description = portDescriptions.FirstOrDefault(d => d.Contains(comPort));
-          if (description?.Contains("Prolific PL2303GT") == true)
-            return comPort;
-        }
-      }
-
-      throw new Exception("Port not found");
+      _serialPort.Write(msg + '\n');
     }
   }
 }

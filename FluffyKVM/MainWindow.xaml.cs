@@ -124,7 +124,7 @@ namespace FluffyKVM
       
       var protocol = GetProtocol();
 
-      if (_manager == null)
+      try
       {
         if (protocol == TransportProtocol.Teensy)
         {
@@ -170,9 +170,17 @@ namespace FluffyKVM
 
         if (_manager == null)
           throw new Exception("Manager creation failed");
-
-        _manager.MessageActivity += Manager_MessageActivity;
       }
+      catch (Exception ex)
+      {
+        // e.g. the COM port vanished or is in use, or the TCP receiver isn't listening.
+        _manager = null;
+        MessageBox.Show("Could not start: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        return;
+      }
+
+      _manager.MessageActivity += Manager_MessageActivity;
+      _manager.ConnectionLost += Manager_ConnectionLost;
 
       pnlSetup.IsEnabled = false;
       btnStop.IsEnabled = true;
@@ -185,8 +193,30 @@ namespace FluffyKVM
       pnlSetup.IsEnabled = true;
       btnStop.IsEnabled = false;
 
-      _manager?.Stop();
+      if (_manager != null)
+      {
+        _manager.ConnectionLost -= Manager_ConnectionLost;
+        _manager.Stop();
+      }
       _manager = null;
+    }
+
+    private void Manager_ConnectionLost(object sender, string reason)
+    {
+      // Raised from inside the input hook; stop capture and show the message once the hook has returned.
+      Dispatcher.BeginInvoke(new Action(() =>
+      {
+        if (_manager != sender)
+          return;
+
+        var device = GetProtocol() == TransportProtocol.Teensy ? "the FT232RL" : "the receiver";
+        Stop();
+        DetectTeensyPort();
+
+        MessageBox.Show(
+          $"Lost connection to {device}, so keyboard and mouse capture has stopped.\n\n{reason}",
+          "Disconnected", MessageBoxButton.OK, MessageBoxImage.Warning);
+      }));
     }
 
     private void Manager_MessageActivity(object sender, MessageActivityEventArgs args)
