@@ -7,12 +7,7 @@
         SizeToContent="WidthAndHeight">
   <DockPanel Margin ="10" LastChildFill="True">
     <StackPanel x:Name="pnlServerConfigs" DockPanel.Dock="Top" Margin="0,0,0,10">
-      <StackPanel Orientation="Horizontal">
-        <TextBlock Text="Modifier key send mode:"/>
-        <RadioButton x:Name="radModifierSeparate" Content="Separate" VerticalAlignment="Center" Margin="10,2,0,0" IsChecked="True" Checked="RadModifier_CheckChanged" Unchecked="RadModifier_CheckChanged"/>
-        <RadioButton x:Name="radModifierAnnotate" Content="As annotations" Margin="10,2,0,0" Checked="RadModifier_CheckChanged" Unchecked="RadModifier_CheckChanged"/>
-      </StackPanel>
-      <CheckBox x:Name="chkSuppressRepeatedModifiers" Content="Suppress repeated modifiers" Margin="0,5,0,0" IsChecked="True" Checked="ChkSuppressRepeatedModifiers_CheckChanged" Unchecked="ChkSuppressRepeatedModifiers_CheckChanged"/>
+      <CheckBox x:Name="chkSuppressRepeatedModifiers" Content="Suppress repeated modifiers" IsChecked="True" Checked="ChkSuppressRepeatedModifiers_CheckChanged" Unchecked="ChkSuppressRepeatedModifiers_CheckChanged"/>
     </StackPanel>
     <StackPanel x:Name="pnlSetup" DockPanel.Dock="Top">
       <StackPanel Orientation="Horizontal">

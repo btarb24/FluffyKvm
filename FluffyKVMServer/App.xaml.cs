@@ -6,8 +6,6 @@ namespace FluffyKVMServer
 {
   public partial class App : Application
   {
-    private ModifierKeySendMode _modifierKeySendMode;
-    private bool _suppressRepeatedModifiers;
     private ServerSideManager _manager;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -17,26 +15,29 @@ namespace FluffyKVMServer
       var window = new MainWindow(LaunchMode.Server);
       window.StartSerialRequested += Window_StartSerialRequested;
       window.StartNetworkRequested += Window_StartNetworkRequested;
-      window.ModiferKeySendModeUpdated += Window_ModiferKeySendModeUpdated;
       window.SuppressRepeatedModifiersUpdated += Window_SuppressRepeatedModifiersUpdated;
       window.ShowDialog();
 
       window.Closed += (s, a) => Environment.Exit(0);
     }
 
-    private void Window_SuppressRepeatedModifiersUpdated(object sender, bool e)
+    // This setting can change while running, so forward it to the live manager.
+    private void Window_SuppressRepeatedModifiersUpdated(object sender, bool suppress)
     {
-      _suppressRepeatedModifiers = e;
+      _manager?.SetRepeatedModifierSuppression(suppress);
     }
 
-    private void Window_ModiferKeySendModeUpdated(object sender, ModifierKeySendMode mode)
+    private static ServerSideManager CreateManager(object sender)
     {
-      _modifierKeySendMode = mode;
+      var window = (MainWindow)sender;
+      var server = new ServerSideManager();
+      server.SetRepeatedModifierSuppression(window.SuppressRepeatedModifiers);
+      return server;
     }
 
     private void Window_StartNetworkRequested(object sender, StartNetworkEventArgs e)
     {
-      var server = new ServerSideManager();
+      var server = CreateManager(sender);
       server.StartNetwork(e.Protocol, e.DestinationIp, e.Port);
       
       e.Manager = server;
@@ -45,7 +46,7 @@ namespace FluffyKVMServer
 
     private void Window_StartSerialRequested(object sender, StartSerialEventArgs e)
     {
-      var server = new ServerSideManager();
+      var server = CreateManager(sender);
       server.StartSerial(e.ComPort, e.BaudRate);
       
       e.Manager = server;

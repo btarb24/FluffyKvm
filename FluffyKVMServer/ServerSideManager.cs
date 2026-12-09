@@ -14,13 +14,11 @@ namespace FluffyKVMServer
     private readonly KeyboardHook _keyboardHook = new KeyboardHook();
     private IBroadcaster _broadcaster;
     private Point? _lastPoint;
-    private ModifierKeySendMode _modiferMode;
 
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
     //give a bailout key to give control of server back in case of exceptional situation
     private const Keys _toggleControl = Keys.RControlKey;
     private readonly Keys[] _lockKeys = new[] { Keys.CapsLock, Keys.NumLock, Keys.Scroll };
-    private readonly Keys[] _modifierKeys = new[] { Keys.Shift, Keys.Control, Keys.LWin, Keys.RWin };
 
     public ServerSideManager()
     {
@@ -45,11 +43,6 @@ namespace FluffyKVMServer
     {
       _mouseHook.Enabled = false;
       SendMessage(MessageType.StateChange, "0");
-    }
-
-    public void SetModiferMode(ModifierKeySendMode mode)
-    {
-      _modiferMode = mode;
     }
 
     public void SetRepeatedModifierSuppression(bool suppress)
@@ -122,9 +115,6 @@ namespace FluffyKVMServer
 
       e.Handled = true;
 
-      if (_modiferMode == ModifierKeySendMode.AsAnnotations && _modifierKeys.Contains(e.KeyCode))
-        return;
-
       SendMessage(MessageType.KeyDown, $"{(int)e.KeyCode}");
     }
 
@@ -138,11 +128,9 @@ namespace FluffyKVMServer
         return;
       }
 
-      if (_modiferMode == ModifierKeySendMode.AsAnnotations && _modifierKeys.Contains(e.KeyCode))
-        return;
+      e.Handled = true;
 
       SendMessage(MessageType.KeyUp, $"{(int)e.KeyCode}");
-      e.Handled = true;
     }
 
     private void MouseHook_MouseMove(object sender, HandleableMouseEventArgs e)
