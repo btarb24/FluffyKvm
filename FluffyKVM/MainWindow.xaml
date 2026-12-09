@@ -6,9 +6,6 @@
         mc:Ignorable="d"
         SizeToContent="WidthAndHeight">
   <DockPanel Margin ="10" LastChildFill="True">
-    <StackPanel x:Name="pnlServerConfigs" DockPanel.Dock="Top" Margin="0,0,0,10">
-      <CheckBox x:Name="chkSuppressRepeatedModifiers" Content="Suppress repeated modifiers" IsChecked="True" Checked="ChkSuppressRepeatedModifiers_CheckChanged" Unchecked="ChkSuppressRepeatedModifiers_CheckChanged"/>
-    </StackPanel>
     <StackPanel x:Name="pnlSetup" DockPanel.Dock="Top">
       <StackPanel Orientation="Horizontal">
         <RadioButton x:Name="radTeensy" IsChecked="True" Margin="0,0,10,0" Checked="RadProtocol_Checked">Teensy</RadioButton>

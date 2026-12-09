@@ -30,10 +30,6 @@ namespace FluffyKVM
 
     public event EventHandler<StartSerialEventArgs> StartSerialRequested;
     public event EventHandler<StartNetworkEventArgs> StartNetworkRequested;
-    public event EventHandler<bool> SuppressRepeatedModifiersUpdated;
-
-    public bool SuppressRepeatedModifiers => chkSuppressRepeatedModifiers.IsChecked == true;
-
     public MainWindow(LaunchMode launchMode)
     {
       InitializeComponent();
@@ -47,7 +43,6 @@ namespace FluffyKVM
       if (launchMode == LaunchMode.Client)
       {
         // The Teensy replaces the client, so the client has no Teensy mode.
-        pnlServerConfigs.Visibility = Visibility.Collapsed;
         radTeensy.Visibility = Visibility.Collapsed;
         radUsb.IsChecked = true;
       }
@@ -618,11 +613,6 @@ namespace FluffyKVM
 
       txtDestinationAddress.Text = Properties.Settings.Default.destinationIp;
       txtDestinationPort.Text = Properties.Settings.Default.destinationPort;
-    }
-
-    private void ChkSuppressRepeatedModifiers_CheckChanged(object sender, RoutedEventArgs e)
-    {
-      SuppressRepeatedModifiersUpdated?.Invoke(this, SuppressRepeatedModifiers);
     }
   }
 }

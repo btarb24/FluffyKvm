@@ -20,8 +20,6 @@ namespace MouseKeyboardLibrary
     private const int HC_ACTION = 0;
     private readonly object _sync = new object();
     private bool _reportingEnabled = true;
-    private bool _suppressRepeatedModifierKeys = true;
-    private string _priorKeyEventDetails;
 
     public KeyboardHook()
     {
@@ -29,11 +27,6 @@ namespace MouseKeyboardLibrary
     }
 
     public VirtualKeyShort QuickToggleKey { get; set; } = VirtualKeyShort.RCONTROL;
-
-    public void SetRepeatedModifierSuppression(bool suppress)
-    {
-      _suppressRepeatedModifierKeys = suppress;
-    }
 
     protected override int HookCallbackProcedure(int nCode, int wParam, IntPtr lParam)
     {
@@ -44,11 +37,6 @@ namespace MouseKeyboardLibrary
 
         var keyboardHookStruct = (KeyboardHookStruct)Marshal.PtrToStructure(lParam, typeof(KeyboardHookStruct));
         var isKeyDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
-
-        if (_suppressRepeatedModifierKeys && IsModifierKeyOnRepeat(keyboardHookStruct.vkCode, wParam, lParam))
-          return 1;
-
-        _priorKeyEventDetails = GetKeyEventDetails(keyboardHookStruct.vkCode, wParam, lParam);
 
         if (keyboardHookStruct.vkCode == QuickToggleKey)
         {
@@ -97,31 +85,6 @@ namespace MouseKeyboardLibrary
         ReportingResumed?.Invoke(this, EventArgs.Empty);
       else
         ReportingPaused?.Invoke(this, EventArgs.Empty);
-    }
-
-    private bool IsModifierKeyOnRepeat(VirtualKeyShort vkCode, int wParam, IntPtr lParam)
-    {
-      switch (vkCode)
-      {
-        case VirtualKeyShort.CONTROL:
-        case VirtualKeyShort.LCONTROL:
-        case VirtualKeyShort.MENU:
-        case VirtualKeyShort.LMENU:
-        case VirtualKeyShort.RMENU:
-        case VirtualKeyShort.SHIFT:
-        case VirtualKeyShort.LSHIFT:
-        case VirtualKeyShort.RSHIFT:
-        case VirtualKeyShort.LWIN:
-          return GetKeyEventDetails(vkCode, wParam, lParam) == _priorKeyEventDetails;
-
-        default:
-          return false;
-      }
-    }
-
-    private string GetKeyEventDetails(VirtualKeyShort vkCode, int wParam, IntPtr lParam)
-    {
-      return $"{vkCode}_{wParam}_{lParam}";
     }
   }
 }

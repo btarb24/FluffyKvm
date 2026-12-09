@@ -82,11 +82,6 @@ namespace FluffyKVMServer
       SendMessage(MessageType.KeyUp, $"{(int)Keys.LControlKey}");
     }
 
-    public void SetRepeatedModifierSuppression(bool suppress)
-    {
-      _keyboardHook.SetRepeatedModifierSuppression(suppress);
-    }
-
     public void StartSerial(string port, int baudRate, bool teensy)
     {
       if (_broadcaster != null)
