@@ -36,7 +36,7 @@ Wiring between FT232RL and Teensy:
 |---------|-------------|-------|-------|
 | GND     | GND         | black |       |
 | TX      | RX1 (pin 0) | red   |       |
-| RX      | TX1 (pin 1) | brown | Not currently used; the Teensy doesn't reply |
+| RX      | TX1 (pin 1) | brown | The Teensy's replies, shown as the Destination status. Optional: without it everything works except that status. |
 
 Don't connect the FT232RL's VCC to the Teensy. Each board is powered by its own USB cable.
 
@@ -61,13 +61,20 @@ Command-line build (the Arduino IDE bundles arduino-cli):
 Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
 
 1. Choose **Teensy** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 115200. The status updates on its own when you plug in or unplug the FT232RL or the Teensy.
-2. Check the status line:
+2. Check the **Hardware** section:
 
-   | Status | Meaning |
-   |--------|---------|
-   | Ready (FT232RL on COMx) | Good to go |
-   | FT232RL not detected | Plug the FT232RL into the server PC |
-   | The USB cables are swapped / The Teensy is plugged into this PC | Move the Teensy to the target. Connect is blocked so it can't type back into the server. |
+   | Row | Status | Meaning |
+   |-----|--------|---------|
+   | Source | Ready (FT232RL on COMx) | Good to go |
+   | Source | FT232RL not detected | Plug the FT232RL into the server PC |
+   | Destination | Connect to check the Teensy | The Teensy is checked only while connected |
+   | Destination | Teensy responding; the target PC is awake | Good to go |
+   | Destination | Teensy responding; the target PC is asleep | The target PC has suspended its USB port |
+   | Destination | Teensy responding, but no PC is using it as a keyboard | The Teensy has power but isn't set up by a PC, e.g. it's on a charger |
+   | Destination | No reply from the Teensy | The target PC is off or has cut USB power, the Teensy is unplugged, the brown wire is loose, or the Teensy needs reflashing |
+   | Destination | The Teensy is plugged into this PC | Move the Teensy to the target. Connect is blocked so it can't type back into the server. |
+
+   The Destination status is information only. A missing reply never disconnects you.
 
 3. Click **Connect**. The server's keyboard and mouse now control the target. **Disconnect** stops.
 

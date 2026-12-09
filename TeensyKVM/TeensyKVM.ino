@@ -66,7 +66,9 @@ void loop() {
 
       // Heartbeats aren't input: they only prove the server is still there, so they don't wake the
       // LEDs or postpone the jiggler.
-      if (!_inputBuffer.startsWith("8_")) {
+      if (_inputBuffer.startsWith("8_")) {
+        replyToHeartbeat(_inputBuffer);
+      } else {
         digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
         setActive();
         processMessage(_inputBuffer);
@@ -316,6 +318,27 @@ void processMessage(String msg) {
       break;
     }
   }
+}
+
+// Answers "8_<n>" with "8_<n>_<state>" so the server can show whether the Teensy is alive. The server only
+// displays it: going quiet (e.g. the target PC cut USB power) never disconnects anything.
+//   R = ready: the target PC has set us up as a keyboard and mouse and is awake
+//   S = the target PC has suspended the USB port (asleep)
+//   U = no PC has set us up (e.g. powered from a charger)
+void replyToHeartbeat(const String &heartbeat) {
+  char state;
+  if (usb_configuration == 0)
+    state = 'U';
+  else if (USB1_PORTSC1 & USB_PORTSC1_SUSP)
+    state = 'S';
+  else
+    state = 'R';
+
+  // Serial1 buffers the write, so this doesn't hold up the loop.
+  Serial1.print(heartbeat);
+  Serial1.print('_');
+  Serial1.print(state);
+  Serial1.print('\n');
 }
 
 void setActive(){

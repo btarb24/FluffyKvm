@@ -33,8 +33,10 @@ namespace FluffyKVMServer
     public event EventHandler<MessageActivityEventArgs> MessageActivity;
     public event EventHandler<string> ConnectionLost;
     public event EventHandler<bool> ForwardingChanged;
+    public event EventHandler<DestinationStatus> DestinationStatusChanged;
 
     public bool IsForwarding => _keyboardHook.ReportingEnabled;
+    public DestinationStatus DestinationStatus => (_broadcaster as TeensyBroadcaster)?.Status ?? DestinationStatus.Unknown;
     //give a bailout key to give control of server back in case of exceptional situation
     private const Keys _toggleControl = Keys.RControlKey;
     private readonly Keys[] _lockKeys = new[] { Keys.CapsLock, Keys.NumLock, Keys.Scroll };
@@ -82,12 +84,26 @@ namespace FluffyKVMServer
       SendMessage(MessageType.KeyUp, $"{(int)Keys.LControlKey}");
     }
 
+    public void SetTeensyOnThisPc(bool onThisPc)
+    {
+      (_broadcaster as TeensyBroadcaster)?.SetTeensyOnThisPc(onThisPc);
+    }
+
     public void StartSerial(string port, int baudRate, bool teensy)
     {
       if (_broadcaster != null)
         return;
       
-      _broadcaster = teensy ? new TeensyBroadcaster(port, baudRate) : new SerialBroadcaster(port, baudRate);
+      if (teensy)
+      {
+        var teensyBroadcaster = new TeensyBroadcaster(port, baudRate);
+        teensyBroadcaster.StatusChanged += (s, status) => DestinationStatusChanged?.Invoke(this, status);
+        _broadcaster = teensyBroadcaster;
+      }
+      else
+      {
+        _broadcaster = new SerialBroadcaster(port, baudRate);
+      }
       _broadcaster.ConnectionLost += (s, reason) => ReportConnectionLost(reason);
 
       Start();

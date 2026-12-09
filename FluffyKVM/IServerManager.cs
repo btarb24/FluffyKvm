@@ -11,6 +11,15 @@ namespace FluffyKVM
     /// <summary>Raised with the new IsForwarding value, possibly from inside the keyboard hook.</summary>
     event EventHandler<bool> ForwardingChanged;
 
+    /// <summary>What the Teensy last said about itself; always Unknown outside Teensy mode. For display only.</summary>
+    DestinationStatus DestinationStatus { get; }
+
+    /// <summary>Raised from a background thread when DestinationStatus changes.</summary>
+    event EventHandler<DestinationStatus> DestinationStatusChanged;
+
+    /// <summary>Tells Teensy mode whether the Teensy is plugged into this PC, where its replies mean nothing.</summary>
+    void SetTeensyOnThisPc(bool onThisPc);
+
     /// <summary>Resumes forwarding and sends Ctrl+Alt+Delete to the receiver.</summary>
     void SendCtrlAltDeleteAndResume();
 

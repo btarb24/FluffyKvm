@@ -52,6 +52,7 @@
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="DestinationStatus.cs" />
     <Compile Include="IManager.cs" />
     <Compile Include="IServerManager.cs" />
     <Compile Include="LinkState.cs" />

@@ -25,10 +25,23 @@
           <TextBlock>Serial port:</TextBlock>
           <ComboBox x:Name="cmbSerialPort" VerticalAlignment="Center" Width="250" Margin="7,0,0,0"></ComboBox>
         </StackPanel>
-        <DockPanel x:Name="pnlTeensyPortRow">
-          <TextBlock DockPanel.Dock="Left">Teensy:</TextBlock>
-          <TextBlock x:Name="txtTeensyPortStatus" Margin="7,0,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"></TextBlock>
-        </DockPanel>
+        <StackPanel x:Name="pnlHardware">
+          <TextBlock FontWeight="Bold">Hardware</TextBlock>
+          <Grid Margin="10,4,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Grid.Column="0">Source:</TextBlock>
+            <TextBlock x:Name="txtSourceStatus" Grid.Row="0" Grid.Column="1" Margin="7,0,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,4,0,0">Destination:</TextBlock>
+            <TextBlock x:Name="txtDestinationStatus" Grid.Row="1" Grid.Column="1" Margin="7,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"/>
+          </Grid>
+        </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
           <TextBlock>Baud rate:</TextBlock>
           <ComboBox x:Name="cmbBaudRate" Width="100" Margin="7,0,0,0">
