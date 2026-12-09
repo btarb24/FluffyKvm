@@ -20,6 +20,7 @@ namespace FluffyKVMServer
 
       _link = link;
       _link.PortLost += Link_PortLost;
+      _link.SetConnected(true);
     }
 
     // Throws if the port is gone (e.g. the adapter was unplugged); ServerSideManager handles it.
@@ -31,6 +32,7 @@ namespace FluffyKVMServer
     public void Dispose()
     {
       _link.PortLost -= Link_PortLost;
+      _link.SetConnected(false);
     }
 
     private void Link_PortLost(object sender, string reason)

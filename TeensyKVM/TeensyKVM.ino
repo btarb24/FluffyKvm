@@ -28,7 +28,8 @@ const unsigned long _serverSilenceTimeout = 3000;
 //ground = C - Black
 //RX1 = 0 Red
 //TX1 = 1 Brown
-const uint8_t RED_LED_PIN = 2; // Red - not sending keys
+// Pin 2 used to drive the red LED. It's now wired to the FT232RL's DTR pin, driven by the server, so it can
+// show "not connected" even while the Teensy has no power.
 const uint8_t GREEN_LED_PIN = 3; // Green - sending keys
 const uint8_t YELLOW_LED_PIN = 4; // Yellow - Jiggler status
 const uint8_t SWITCH_PIN = 5; // Orange - Jiggler switch
@@ -42,7 +43,6 @@ void setup() {
   Mouse.begin();
 
   pinMode(LED_BUILTIN, OUTPUT);
-  pinMode(RED_LED_PIN, OUTPUT); //red
   pinMode(GREEN_LED_PIN, OUTPUT); //green
   pinMode(YELLOW_LED_PIN, OUTPUT); //yellow
   pinMode(SWITCH_PIN, INPUT_PULLUP); //switch
@@ -347,7 +347,6 @@ void setActive(){
 
   Serial.println("Server active");
   _isActive = true;
-  digitalWrite(RED_LED_PIN, LOW); 
   digitalWrite(GREEN_LED_PIN, HIGH); 
 }
 
@@ -359,7 +358,6 @@ void setInactive(){
   Keyboard.releaseAll();
   Mouse.release(MOUSE_ALL);
 
-  digitalWrite(RED_LED_PIN, HIGH);
   digitalWrite(GREEN_LED_PIN, LOW); 
 }
 

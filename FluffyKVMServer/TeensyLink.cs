@@ -16,6 +16,10 @@ namespace FluffyKVMServer
   /// disconnects, since the Teensy goes quiet whenever the target PC powers down its USB port.
   ///
   /// If the port breaks (unplugged, or the PC slept), it's closed and reopened on a later heartbeat.
+  ///
+  /// Also drives the red "not connected" LED, wired FT232RL DTR -> 1k resistor -> LED -> GND. DTR idles high
+  /// (LED on) whenever nothing drives it: server not running, port closed, PC booting. The server pulls it low
+  /// (LED off) only while connected and the Teensy is replying, which is when the Teensy lights its own LEDs.
   /// </summary>
   public sealed class TeensyLink : ITeensyLink, IDisposable
   {
@@ -45,6 +49,7 @@ namespace FluffyKVMServer
 
     private int _heartbeatCount;
     private volatile bool _disposed;
+    private volatile bool _connected;
 
     public event EventHandler StatusChanged;
 
@@ -114,6 +119,13 @@ namespace FluffyKVMServer
       RaiseIfChanged();
     }
 
+    /// <summary>Set while keyboard and mouse input is being sent over the link (between Connect and Disconnect).</summary>
+    public void SetConnected(bool connected)
+    {
+      _connected = connected;
+      UpdateRedLed();
+    }
+
     /// <summary>Throws IOException if the port isn't open or the write fails; a failed write also raises PortLost.</summary>
     public void WriteLine(string line)
     {
@@ -177,6 +189,33 @@ namespace FluffyKVMServer
 
       // Also notices when replies have stopped.
       RaiseIfChanged();
+      UpdateRedLed();
+    }
+
+    // Updated on connect/disconnect and once a second, not from the port's DataReceived handler, which
+    // closing the port may wait on: a reply is noticed within a heartbeat.
+    private void UpdateRedLed()
+    {
+      var status = Status;
+      var teensyReplying = status == DestinationStatus.Ready || status == DestinationStatus.TargetAsleep || status == DestinationStatus.NotSetUp;
+      var redOn = !(_connected && teensyReplying);
+
+      lock (_portLock)
+      {
+        if (_port == null)
+          return;
+
+        try
+        {
+          // DTR is active-low: enabling it pulls the pin low, which turns the LED off.
+          if (_port.DtrEnable == redOn)
+            _port.DtrEnable = !redOn;
+        }
+        catch (Exception)
+        {
+          // The port is going away; the next heartbeat write notices.
+        }
+      }
     }
 
     private void TryOpenPortLocked()
@@ -212,6 +251,8 @@ namespace FluffyKVMServer
       port.DataReceived -= Port_DataReceived;
       try
       {
+        // Release DTR so the red LED comes back on.
+        port.DtrEnable = false;
         port.Dispose();
       }
       catch (Exception)

@@ -101,10 +101,12 @@ While connected:
 
 | Pin | Part       | Meaning |
 |-----|------------|---------|
-| 2   | Red LED    | Not sending (paused or stopped) |
+| FT232RL DTR | Red LED | Not connected (see below) |
 | 3   | Green LED  | Sending |
 | 4   | Yellow LED | Off: jiggler disabled<br>Steady: jiggler enabled (blinks twice after each jiggle)<br>Flashing: enabled but gave up after 1 hour without input |
 | 5   | Switch     | To GND enables the jiggler (internal pull-up) |
+
+The red LED is wired to the FT232RL, not the Teensy, so it still lights when the Teensy has no power: **FT232RL DTR → 1 kΩ resistor → LED (long leg) → GND**. Use the board's plain DTR pin, not one that goes through a capacitor (some boards add one for Arduino auto-reset). DTR sits high whenever nothing drives it, so the LED is on whenever the FT232RL has power: server not running, port closed, not connected, or no reply from the Teensy. The server turns it off only while connected and the Teensy is replying. While paused, no LED is lit.
 
 The jiggler keeps the target awake through short breaks so it doesn't lock. When there's been no real input, it moves the pointer a few pixels and back at random gaps of 1.5–4.5 minutes. After an hour without real input it stops, so the target still locks if you've actually left. The hour restarts with any real input or when the switch is turned on. It runs on the Teensy alone, whether or not the server is running. Timings are constants at the top of `TeensyKVM.ino`.
 
