@@ -60,7 +60,7 @@ Command-line build (the Arduino IDE bundles arduino-cli):
 
 Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
 
-1. Choose **Teensy** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 115200. Click **Refresh** after plugging things in.
+1. Choose **Teensy** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 115200. The status updates on its own when you plug in or unplug the FT232RL or the Teensy.
 2. Check the status line:
 
    | Status | Meaning |

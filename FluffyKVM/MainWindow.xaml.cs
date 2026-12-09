@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace FluffyKVM
 {
@@ -17,6 +18,12 @@ namespace FluffyKVM
     private string _teensyPort;
     private bool _teensyOnThisPc;
     private readonly TrayIcon _trayIcon = new TrayIcon();
+    private readonly DispatcherTimer _deviceChangeTimer;
+
+    // Windows sends this to every top-level window when a device is plugged in or removed.
+    private const int WM_DEVICECHANGE = 0x0219;
+    // A plug-in sends a burst of messages, and the COM port appears a moment later, so wait for quiet.
+    private static readonly TimeSpan DeviceChangeSettleTime = TimeSpan.FromMilliseconds(750);
 
     // The Teensy's USB vendor ID (PJRC). Seeing it here means the Teensy is plugged into the server.
     private const string TeensyVendorId = "VID_16C0";
@@ -52,7 +59,29 @@ namespace FluffyKVM
       LoadConfig();
       UpdateProtocolPanels();
 
+      _deviceChangeTimer = new DispatcherTimer { Interval = DeviceChangeSettleTime };
+      _deviceChangeTimer.Tick += DeviceChangeTimer_Tick;
+      SourceInitialized += (s, e) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(WndProc);
+
       this.Closing += Window_Closing;
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+      if (msg == WM_DEVICECHANGE)
+      {
+        // Restart the countdown on every message so a burst triggers only one check.
+        _deviceChangeTimer.Stop();
+        _deviceChangeTimer.Start();
+      }
+
+      return IntPtr.Zero;
+    }
+
+    private void DeviceChangeTimer_Tick(object sender, EventArgs e)
+    {
+      _deviceChangeTimer.Stop();
+      UpdateTeensyStatus();
     }
 
     private class SerialDevice
@@ -130,11 +159,6 @@ namespace FluffyKVM
     {
       txtTeensyPortStatus.Foreground = color;
       txtTeensyPortStatus.Text = text;
-    }
-
-    private void BtnRefreshPorts_Click(object sender, RoutedEventArgs e)
-    {
-      UpdateTeensyStatus();
     }
 
     private void Start()

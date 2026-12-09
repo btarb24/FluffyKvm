@@ -27,7 +27,6 @@
         </StackPanel>
         <DockPanel x:Name="pnlTeensyPortRow">
           <TextBlock DockPanel.Dock="Left">Teensy:</TextBlock>
-          <Button x:Name="btnRefreshPorts" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="10,0,0,0" Padding="6,0" Click="BtnRefreshPorts_Click">Refresh</Button>
           <TextBlock x:Name="txtTeensyPortStatus" Margin="7,0,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"></TextBlock>
         </DockPanel>
         <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
