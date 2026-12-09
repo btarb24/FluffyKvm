@@ -214,6 +214,7 @@ namespace FluffyKVM
       _manager.ConnectionLost += Manager_ConnectionLost;
 
       pnlSetup.IsEnabled = false;
+      btnConnect.IsEnabled = false;
       btnStop.IsEnabled = true;
 
       if (protocol == TransportProtocol.Teensy)
@@ -237,6 +238,7 @@ namespace FluffyKVM
     private void Stop()
     {
       pnlSetup.IsEnabled = true;
+      btnConnect.IsEnabled = true;
       btnStop.IsEnabled = false;
 
       pnlServerActions.Visibility = Visibility.Collapsed;
