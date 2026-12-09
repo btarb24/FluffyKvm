@@ -99,7 +99,9 @@ LEDs and jiggler (optional)
 
   Pin 2   red LED      not sending (paused or stopped)
   Pin 3   green LED    sending
-  Pin 4   yellow LED   jiggler enabled
+  Pin 4   yellow LED   off: jiggler disabled
+                       steady: jiggler enabled (blinks twice after each jiggle)
+                       flashing: enabled but gave up after 1 hour without input
   Pin 5   switch       to GND enables the jiggler (internal pull-up)
 
 The jiggler keeps the target awake through short breaks so it doesn't lock. When there's been

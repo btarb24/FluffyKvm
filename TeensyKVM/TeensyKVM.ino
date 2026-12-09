@@ -92,7 +92,23 @@ void loop() {
     scheduleNextJiggle();
   }
 
+  updateJiggleLed();
+
   digitalWrite(LED_BUILTIN, LOW);
+}
+
+// Yellow LED: off = jiggler disabled, steady = jiggling as needed, flashing = enabled but gave up after an
+// hour without real input (the target will lock). Real input or turning the switch on again restarts it.
+const unsigned long _jiggleGaveUpFlashMs = 500;
+
+void updateJiggleLed(){
+  unsigned long t = millis();
+  bool gaveUp = _jigglerEnabled && t - _lastInput >= _jiggleGiveUpAfter;
+
+  if (gaveUp)
+    digitalWrite(YELLOW_LED_PIN, (t / _jiggleGaveUpFlashMs) % 2 ? HIGH : LOW);
+  else
+    digitalWrite(YELLOW_LED_PIN, _jigglerEnabled ? HIGH : LOW);
 }
 
 void evaluateJigglerSwitch(){
@@ -143,6 +159,21 @@ void jiggle(){
     Mouse.move(-dx, -dy);
     delay(random(8, 25));
   }
+
+  blinkJiggleLed();
+}
+
+// Two quick blinks of the yellow LED (which is otherwise steady on while the jiggler is enabled).
+void blinkJiggleLed(){
+  for (int i = 0; i < 2; i++) {
+    digitalWrite(YELLOW_LED_PIN, LOW);
+    delay(120);
+    digitalWrite(YELLOW_LED_PIN, HIGH);
+    delay(120);
+  }
+
+  // The switch interrupt may have turned the jiggler off mid-blink.
+  digitalWrite(YELLOW_LED_PIN, _jigglerEnabled ? HIGH : LOW);
 }
 
 // Lock state bits in keyboard_leds, which the target PC sets to tell its keyboards which lock LEDs to light.
