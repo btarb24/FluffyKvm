@@ -98,17 +98,40 @@ void jiggle(){
   Mouse.move(dx, dy, 0);
 }
 
-// Helper to ensure the target lock key matches the desired state
-void setLockKey(bool desired, int key) {
-  // Press and release the key once to toggle
+// Lock state bits in keyboard_leds, which the target PC sets to tell its keyboards which lock LEDs to light.
+const uint8_t LED_NUM_LOCK = 0x01;
+const uint8_t LED_CAPS_LOCK = 0x02;
+const uint8_t LED_SCROLL_LOCK = 0x04;
+const uint8_t LED_LOCK_MASK = LED_NUM_LOCK | LED_CAPS_LOCK | LED_SCROLL_LOCK;
+const unsigned long LOCK_LED_TIMEOUT_MS = 100;
+
+void tapKey(int key) {
   Keyboard.press(key);
   Keyboard.release(key);
+}
 
-  // If desired state is OFF, press/release again to turn it off
-  if (!desired) {
-    Keyboard.press(key);
-    Keyboard.release(key);
-  }
+// Make the target's lock keys match the server's. serverState uses the server's LockKeyStates bits:
+// 1 = CapsLock, 2 = NumLock, 4 = ScrollLock.
+void syncLockKeys(int serverState) {
+  uint8_t desired = 0;
+  if (serverState & 1) desired |= LED_CAPS_LOCK;
+  if (serverState & 2) desired |= LED_NUM_LOCK;
+  if (serverState & 4) desired |= LED_SCROLL_LOCK;
+
+  // Toggle only the keys whose state differs on the target.
+  uint8_t different = (keyboard_leds ^ desired) & LED_LOCK_MASK;
+  if (different == 0)
+    return;
+
+  if (different & LED_CAPS_LOCK) tapKey(KEY_CAPS_LOCK);
+  if (different & LED_NUM_LOCK) tapKey(KEY_NUM_LOCK);
+  if (different & LED_SCROLL_LOCK) tapKey(KEY_SCROLL_LOCK);
+
+  // Give the target a moment to report its new state, so a sync right behind this one
+  // doesn't see the old state and toggle the same key back.
+  unsigned long start = millis();
+  while (((keyboard_leds ^ desired) & LED_LOCK_MASK) != 0 && millis() - start < LOCK_LED_TIMEOUT_MS)
+    myusb.Task();
 }
 
 void processMessage(String msg) {
@@ -181,10 +204,7 @@ void processMessage(String msg) {
     }
 
     case 6: { // LockKeySync
-      int state = data.toInt();
-      setLockKey(state & 1, KEY_CAPS_LOCK);   // CapsLock
-      setLockKey(state & 2, KEY_NUM_LOCK);    // NumLock
-      setLockKey(state & 4, KEY_SCROLL_LOCK); // ScrollLock
+      syncLockKeys(data.toInt());
       break;
     }
 

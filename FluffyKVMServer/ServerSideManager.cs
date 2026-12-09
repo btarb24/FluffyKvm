@@ -39,6 +39,8 @@ namespace FluffyKVMServer
     {
       _mouseHook.Enabled = true;
       SendMessage(MessageType.StateChange, "1");
+      // Lock keys may have been toggled on the server while forwarding was paused.
+      SyncKeyLocks();
     }
 
     private void KeyboardHook_ReportingPaused(object sender, EventArgs e)
