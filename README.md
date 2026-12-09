@@ -28,7 +28,7 @@ USB cables:
 - FT232RL → server PC
 - Teensy → target PC
 
-If these are swapped, FluffyKVMServer says so and won't start.
+If these are swapped, FluffyKVMServer says so and won't connect.
 
 Wiring between FT232RL and Teensy:
 
@@ -67,18 +67,28 @@ Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
    |--------|---------|
    | Ready (FT232RL on COMx) | Good to go |
    | FT232RL not detected | Plug the FT232RL into the server PC |
-   | The USB cables are swapped / The Teensy is plugged into this PC | Move the Teensy to the target. Start is blocked so it can't type back into the server. |
+   | The USB cables are swapped / The Teensy is plugged into this PC | Move the Teensy to the target. Connect is blocked so it can't type back into the server. |
 
-3. Click **Start**. The server's keyboard and mouse now control the target.
+3. Click **Connect**. The server's keyboard and mouse now control the target. **Disconnect** stops.
 
-While running:
+The state shows as a coloured dot in the window and as a paw print icon in the system tray and taskbar:
+
+| Colour | State |
+|--------|-------|
+| Green  | Sending: the server's keyboard and mouse control the target |
+| Yellow | Paused: connected, but input stays on the server (press Right Ctrl to send) |
+| Red    | Disconnected |
+
+Double-click the tray icon to bring the window back; right-click it to exit.
+
+While connected:
 
 - **Right Ctrl** pauses/resumes sending. While paused, the server's keyboard and mouse work normally on the server. Right Ctrl itself is never sent to the target.
 - **Send Ctrl+Alt+Delete**: Windows won't let the app capture Ctrl+Alt+Delete, so use this button instead. Pause with Right Ctrl, click it, and sending resumes with Ctrl+Alt+Delete pressed on the target.
 - **Send Clipboard**: pause with Right Ctrl, click it, and the clipboard text is typed on the target (about 60 characters a second) and sending resumes. Press Right Ctrl to stop early. Characters that aren't on a US keyboard (emoji, accented letters) are skipped, and the target should use a US keyboard layout.
 - Caps/Num/Scroll Lock on the target are kept in sync with the server.
-- If the FT232RL is unplugged, capture stops and a "Disconnected" message appears.
-- When capture pauses or stops, the Teensy releases any held keys and mouse buttons. If the server goes silent for 3 seconds (unplugged, crashed), the Teensy releases them too. Sleep on the target doesn't cause errors on the server.
+- If the FT232RL is unplugged, the server disconnects and a "Disconnected" message appears.
+- When sending pauses or you disconnect, the Teensy releases any held keys and mouse buttons. If the server goes silent for 3 seconds (unplugged, crashed), the Teensy releases them too. Sleep on the target doesn't cause errors on the server.
 
 ## LEDs and jiggler (optional)
 

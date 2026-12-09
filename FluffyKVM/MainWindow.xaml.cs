@@ -4,7 +4,9 @@ using System.Linq;
 using System.Management;
 using System.Net;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace FluffyKVM
 {
@@ -14,6 +16,7 @@ namespace FluffyKVM
     private int _count;
     private string _teensyPort;
     private bool _teensyOnThisPc;
+    private readonly TrayIcon _trayIcon = new TrayIcon();
 
     // The Teensy's USB vendor ID (PJRC). Seeing it here means the Teensy is plugged into the server.
     private const string TeensyVendorId = "VID_16C0";
@@ -36,6 +39,10 @@ namespace FluffyKVM
       InitializeComponent();
 
       Title = launchMode == LaunchMode.Server ? "Fluffy KVM Server" : "Fluffy KVM Client";
+
+      _trayIcon.ShowRequested += (s, e) => ShowFromTray();
+      _trayIcon.ExitRequested += (s, e) => Close();
+      SetLinkState(LinkState.Disconnected);
 
       if (launchMode == LaunchMode.Client)
       {
@@ -139,7 +146,7 @@ namespace FluffyKVM
     {
       if (_manager != null)
       {
-        MessageBox.Show("Already running", "Error");
+        MessageBox.Show("Already connected.", "Error");
         return;
       }
       
@@ -153,7 +160,7 @@ namespace FluffyKVM
           if (_teensyOnThisPc || _teensyPort == null)
           {
             // With the Teensy on this PC, its keystrokes would be captured and sent right back to it.
-            MessageBox.Show(txtTeensyPortStatus.Text, "Can't start", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(txtTeensyPortStatus.Text, "Can't connect", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
           }
 
@@ -197,7 +204,7 @@ namespace FluffyKVM
       {
         // e.g. the COM port vanished or is in use, or the TCP receiver isn't listening.
         _manager = null;
-        MessageBox.Show("Could not start: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        MessageBox.Show("Could not connect: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         if (protocol == TransportProtocol.Teensy)
           UpdateTeensyStatus();
         return;
@@ -217,6 +224,11 @@ namespace FluffyKVM
         serverManager.ForwardingChanged += ServerManager_ForwardingChanged;
         SetServerActionsEnabled(!serverManager.IsForwarding);
         pnlServerActions.Visibility = Visibility.Visible;
+        SetLinkState(serverManager.IsForwarding ? LinkState.Sending : LinkState.Paused);
+      }
+      else
+      {
+        SetLinkState(LinkState.Sending);
       }
 
       SaveConfig();
@@ -229,6 +241,7 @@ namespace FluffyKVM
 
       pnlServerActions.Visibility = Visibility.Collapsed;
       SetServerActionsEnabled(false);
+      SetLinkState(LinkState.Disconnected);
 
       if (_manager is IServerManager serverManager)
         serverManager.ForwardingChanged -= ServerManager_ForwardingChanged;
@@ -247,8 +260,48 @@ namespace FluffyKVM
       Dispatcher.BeginInvoke(new Action(() =>
       {
         if (_manager == sender)
+        {
           SetServerActionsEnabled(!forwarding);
+          SetLinkState(forwarding ? LinkState.Sending : LinkState.Paused);
+        }
       }));
+    }
+
+    // One place for the link state: the dot and text in the window, the tray icon, and the taskbar icon.
+    private void SetLinkState(LinkState state)
+    {
+      var isClient = !(_manager is IServerManager) && _manager != null;
+      string text;
+      System.Windows.Media.Color color;
+
+      switch (state)
+      {
+        case LinkState.Sending:
+          text = isClient ? "Connected" : "Sending to target";
+          color = System.Windows.Media.Color.FromRgb(46, 160, 67);
+          break;
+        case LinkState.Paused:
+          text = "Paused \u2013 press Right Ctrl to send";
+          color = System.Windows.Media.Color.FromRgb(230, 180, 0);
+          break;
+        default:
+          text = "Disconnected";
+          color = System.Windows.Media.Color.FromRgb(210, 50, 50);
+          break;
+      }
+
+      elpLinkState.Fill = new SolidColorBrush(color);
+      txtLinkState.Text = text;
+      _trayIcon.Update(state, $"{Title}: {text}");
+      Icon = Imaging.CreateBitmapSourceFromHIcon(_trayIcon.GetIcon(state).Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+    }
+
+    private void ShowFromTray()
+    {
+      Show();
+      if (WindowState == WindowState.Minimized)
+        WindowState = WindowState.Normal;
+      Activate();
     }
 
     private void SetServerActionsEnabled(bool enabled)
@@ -398,6 +451,8 @@ namespace FluffyKVM
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
       Stop();
+      // The apps end with Environment.Exit, which skips finalizers, so remove the tray icon explicitly.
+      _trayIcon.Dispose();
     }
 
     private void ChkShowMessages_Checked(object sender, RoutedEventArgs e)
