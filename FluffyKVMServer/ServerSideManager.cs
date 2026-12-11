@@ -27,6 +27,11 @@ namespace FluffyKVMServer
     // USB reports. (Windows' timer rounds this up to ~16 ms: roughly 60 characters a second.)
     private const int TypingDelayMs = 8;
 
+    // StateChange values; the Teensy shows them as yellow, green and red.
+    private const string StatePaused = "0";
+    private const string StateSending = "1";
+    private const string StateDisconnected = "2";
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern short VkKeyScan(char ch);
 
@@ -56,7 +61,7 @@ namespace FluffyKVMServer
     private void KeyboardHook_ReportingResumed(object sender, EventArgs e)
     {
       _mouseHook.Enabled = true;
-      SendMessage(MessageType.StateChange, "1");
+      SendMessage(MessageType.StateChange, StateSending);
       // Lock keys may have been toggled on the server while forwarding was paused.
       SyncKeyLocks();
       ForwardingChanged?.Invoke(this, true);
@@ -65,7 +70,7 @@ namespace FluffyKVMServer
     private void KeyboardHook_ReportingPaused(object sender, EventArgs e)
     {
       _mouseHook.Enabled = false;
-      SendMessage(MessageType.StateChange, "0");
+      SendMessage(MessageType.StateChange, StatePaused);
       ForwardingChanged?.Invoke(this, false);
     }
 
@@ -135,7 +140,7 @@ namespace FluffyKVMServer
       _mouseHook.Stop();
 
       // Tell the receiver we're done so it releases any keys or buttons still held.
-      SendMessage(MessageType.StateChange, "0");
+      SendMessage(MessageType.StateChange, StateDisconnected);
 
       try
       {
@@ -159,6 +164,7 @@ namespace FluffyKVMServer
       _mouseHook.Start();
 
       MessageActivity?.Invoke(this, new MessageActivityEventArgs(MessageType.General, "*START*"));
+      SendMessage(MessageType.StateChange, IsForwarding ? StateSending : StatePaused);
       SyncKeyLocks();
     }
 

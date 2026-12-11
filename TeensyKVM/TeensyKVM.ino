@@ -8,7 +8,11 @@ USBSerial serialHost(myusb);  // Prolific USB-Serial adapter
 #define KEYPAD_SEPARATOR 0x56
 
 String _inputBuffer;
-boolean _isActive;
+
+// What the server is doing; exactly one of the red, yellow and green LEDs shows it.
+enum ServerState { SERVER_DISCONNECTED, SERVER_PAUSED, SERVER_SENDING };
+ServerState _serverState;
+
 boolean _jigglerEnabled;
 // Jiggler: keeps the target awake through short breaks (bathroom, lunch) without locking.
 // Each gap between jiggles is random, so there's no fixed rhythm, and each jiggle moves the pointer a few
@@ -31,10 +35,11 @@ const unsigned long _serverSilenceTimeout = 3000;
 // The red LED is shared with the FT232RL: its DTR pin and this pin each feed the LED through a diode (stripes
 // joined at the LED), so it lights if either board is pulling high. The server drives DTR, which covers the
 // Teensy having no power; this pin covers the FT232RL having none. Each lights it whenever green is off.
-const uint8_t RED_LED_PIN = 2; // Red - not sending keys (shared with FT232RL DTR)
-const uint8_t GREEN_LED_PIN = 3; // Green - sending keys
-const uint8_t YELLOW_LED_PIN = 4; // Yellow - Jiggler status
+const uint8_t RED_LED_PIN = 2; // Red - not connected (shared with FT232RL DTR)
+const uint8_t GREEN_LED_PIN = 3; // Green - connected and sending keys
+const uint8_t YELLOW_LED_PIN = 4; // Yellow - connected and paused
 const uint8_t SWITCH_PIN = 5; // Orange - Jiggler switch
+const uint8_t BLUE_LED_PIN = 6; // Blue ring on the jiggler switch - Jiggler status
 
 void setup() {
   Serial.begin(115200); // Debug
@@ -48,13 +53,15 @@ void setup() {
   pinMode(RED_LED_PIN, OUTPUT); //red
   pinMode(GREEN_LED_PIN, OUTPUT); //green
   pinMode(YELLOW_LED_PIN, OUTPUT); //yellow
+  pinMode(BLUE_LED_PIN, OUTPUT); //blue
   pinMode(SWITCH_PIN, INPUT_PULLUP); //switch
   
   scheduleNextJiggle();
   attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), evaluateJigglerSwitch, CHANGE);
 
   evaluateJigglerSwitch();
-  setInactive();
+  _serverState = SERVER_SENDING; // Anything else, so setServerState below takes effect.
+  setServerState(SERVER_DISCONNECTED);
 }
 
 void loop() {
@@ -67,13 +74,12 @@ void loop() {
     if (c == '\n') {
       _lastMessage = now;
 
-      // Heartbeats aren't input: they only prove the server is still there, so they don't wake the
-      // LEDs or postpone the jiggler.
+      // Heartbeats aren't input: they prove the server is still there and say what it's doing, but they
+      // don't postpone the jiggler.
       if (_inputBuffer.startsWith("8_")) {
-        replyToHeartbeat(_inputBuffer);
+        handleHeartbeat(_inputBuffer);
       } else {
         digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
-        setActive();
         processMessage(_inputBuffer);
         _lastInput = now;
         _lastJiggle = now;
@@ -84,9 +90,9 @@ void loop() {
     }
   }
 
-  if (_isActive && now - _lastMessage >= _serverSilenceTimeout) {
+  if (_serverState != SERVER_DISCONNECTED && now - _lastMessage >= _serverSilenceTimeout) {
     Serial.println("Server went silent");
-    setInactive();
+    setServerState(SERVER_DISCONNECTED);
   }
 
   // Fresh time: the switch interrupt may have updated _lastInput/_lastJiggle after `now` was taken.
@@ -102,7 +108,7 @@ void loop() {
   digitalWrite(LED_BUILTIN, LOW);
 }
 
-// Yellow LED: off = jiggler disabled, steady = jiggling as needed, flashing = enabled but gave up after an
+// Blue LED: off = jiggler disabled, steady = jiggling as needed, flashing = enabled but gave up after an
 // hour without real input (the target will lock). Real input or turning the switch on again restarts it.
 const unsigned long _jiggleGaveUpFlashMs = 500;
 
@@ -111,9 +117,9 @@ void updateJiggleLed(){
   bool gaveUp = _jigglerEnabled && t - _lastInput >= _jiggleGiveUpAfter;
 
   if (gaveUp)
-    digitalWrite(YELLOW_LED_PIN, (t / _jiggleGaveUpFlashMs) % 2 ? HIGH : LOW);
+    digitalWrite(BLUE_LED_PIN, (t / _jiggleGaveUpFlashMs) % 2 ? HIGH : LOW);
   else
-    digitalWrite(YELLOW_LED_PIN, _jigglerEnabled ? HIGH : LOW);
+    digitalWrite(BLUE_LED_PIN, _jigglerEnabled ? HIGH : LOW);
 }
 
 void evaluateJigglerSwitch(){
@@ -132,13 +138,13 @@ void enableJiggler(){
   _lastInput = millis();
   _lastJiggle = millis();
   _jigglerEnabled = true;
-  digitalWrite(YELLOW_LED_PIN, HIGH); 
+  digitalWrite(BLUE_LED_PIN, HIGH); 
   Serial.println("jiggler enabled");
 }
 
 void disableJiggler(){
   _jigglerEnabled = false;
-  digitalWrite(YELLOW_LED_PIN, LOW); 
+  digitalWrite(BLUE_LED_PIN, LOW); 
   Serial.println("jiggler disabled");
 }
 
@@ -171,14 +177,14 @@ void jiggle(){
 // Two quick blinks of the yellow LED (which is otherwise steady on while the jiggler is enabled).
 void blinkJiggleLed(){
   for (int i = 0; i < 2; i++) {
-    digitalWrite(YELLOW_LED_PIN, LOW);
+    digitalWrite(BLUE_LED_PIN, LOW);
     delay(120);
-    digitalWrite(YELLOW_LED_PIN, HIGH);
+    digitalWrite(BLUE_LED_PIN, HIGH);
     delay(120);
   }
 
   // The switch interrupt may have turned the jiggler off mid-blink.
-  digitalWrite(YELLOW_LED_PIN, _jigglerEnabled ? HIGH : LOW);
+  digitalWrite(BLUE_LED_PIN, _jigglerEnabled ? HIGH : LOW);
 }
 
 // Lock state bits in keyboard_leds, which the target PC sets to tell its keyboards which lock LEDs to light.
@@ -311,24 +317,36 @@ void processMessage(String msg) {
       break;
     }
 
-    case 7: { // active state
-      int active = data.toInt();
-      if (active == 0)
-        setInactive();
-      else
-        setActive();
-
+    case 7: { // StateChange: 0 = paused, 1 = sending, 2 = disconnected
+      switch (data.toInt()) {
+        case 0: setServerState(SERVER_PAUSED); break;
+        case 1: setServerState(SERVER_SENDING); break;
+        case 2: setServerState(SERVER_DISCONNECTED); break;
+      }
       break;
     }
   }
 }
 
-// Answers "8_<n>" with "8_<n>_<state>" so the server can show whether the Teensy is alive. The server only
+// The server sends "8_<n>_<server state>" every second: S = sending, P = paused, D = disconnected. The state
+// is also sent as a StateChange when it changes; repeating it here puts things right within a second if
+// that was missed, e.g. the Teensy restarted while the server was connected.
+//
+// Answers with "<heartbeat>_<usb state>" so the server can show whether the Teensy is alive. The server only
 // displays it: going quiet (e.g. the target PC cut USB power) never disconnects anything.
 //   R = ready: the target PC has set us up as a keyboard and mouse and is awake
 //   S = the target PC has suspended the USB port (asleep)
 //   U = no PC has set us up (e.g. powered from a charger)
-void replyToHeartbeat(const String &heartbeat) {
+void handleHeartbeat(const String &heartbeat) {
+  int stateSep = heartbeat.indexOf('_', 2);
+  if (stateSep != -1 && stateSep + 1 < (int)heartbeat.length()) {
+    switch (heartbeat.charAt(stateSep + 1)) {
+      case 'S': setServerState(SERVER_SENDING); break;
+      case 'P': setServerState(SERVER_PAUSED); break;
+      case 'D': setServerState(SERVER_DISCONNECTED); break;
+    }
+  }
+
   char state;
   if (usb_configuration == 0)
     state = 'U';
@@ -344,26 +362,22 @@ void replyToHeartbeat(const String &heartbeat) {
   Serial1.print('\n');
 }
 
-void setActive(){
-  if (_isActive == true)
+void setServerState(ServerState state){
+  if (state == _serverState)
     return;
 
-  Serial.println("Server active");
-  _isActive = true;
-  digitalWrite(RED_LED_PIN, LOW);
-  digitalWrite(GREEN_LED_PIN, HIGH); 
-}
-
-void setInactive(){
-  Serial.println("Server inactive");
-  _isActive = false;
+  _serverState = state;
+  Serial.println(state == SERVER_SENDING ? "Server sending" : state == SERVER_PAUSED ? "Server paused" : "Server disconnected");
 
   // The server won't send releases for anything held when it paused or stopped, so let go of everything.
-  Keyboard.releaseAll();
-  Mouse.release(MOUSE_ALL);
+  if (state != SERVER_SENDING) {
+    Keyboard.releaseAll();
+    Mouse.release(MOUSE_ALL);
+  }
 
-  digitalWrite(RED_LED_PIN, HIGH);
-  digitalWrite(GREEN_LED_PIN, LOW); 
+  digitalWrite(RED_LED_PIN, state == SERVER_DISCONNECTED ? HIGH : LOW);
+  digitalWrite(YELLOW_LED_PIN, state == SERVER_PAUSED ? HIGH : LOW);
+  digitalWrite(GREEN_LED_PIN, state == SERVER_SENDING ? HIGH : LOW);
 }
 
 int vkToHid(int vk) {

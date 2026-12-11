@@ -21,7 +21,7 @@ FluffyKVMClient is **not** needed for this setup. The Teensy replaces it.
 
 - Teensy 4.1
 - FT232RL USB-to-serial adapter, set to **3.3V logic**. Teensy 4.1 pins are not 5V tolerant, and many FT232RL boards have a 3.3V/5V jumper.
-- Optional: three LEDs and a toggle switch (see [LEDs and jiggler](#leds-and-jiggler-optional)).
+- Optional: red, yellow and green LEDs, and a toggle switch with a blue ring LED (see [LEDs and jiggler](#leds-and-jiggler-optional)).
 
 USB cables:
 
@@ -101,10 +101,13 @@ While connected:
 
 | Pin | Part       | Meaning |
 |-----|------------|---------|
-| 2 + FT232RL DTR | Red LED | Not sending (see below) |
-| 3   | Green LED  | Sending |
-| 4   | Yellow LED | Off: jiggler disabled<br>Steady: jiggler enabled (blinks twice after each jiggle)<br>Flashing: enabled but gave up after 1 hour without input |
+| 2 + FT232RL DTR | Red LED | Not connected (see below) |
+| 3   | Green LED  | Connected and sending |
+| 4   | Yellow LED | Connected and paused (Right Ctrl) |
 | 5   | Switch     | To GND enables the jiggler (internal pull-up) |
+| 6   | Blue ring LED on the switch | Off: jiggler disabled<br>Steady: jiggler enabled (blinks twice after each jiggle)<br>Flashing: enabled but gave up after 1 hour without input |
+
+Exactly one of red, yellow and green is lit at a time. The server sends its state whenever it changes and repeats it in every heartbeat, so the LEDs catch up within a second if the Teensy restarts or misses a message. If the server goes quiet for 3 seconds, the Teensy switches to red.
 
 The red LED is shared by both boards, so it lights when either one has power, even if the other has none:
 
@@ -123,9 +126,21 @@ Who lights it:
 | Situation | Red lit by |
 |-----------|------------|
 | Server not running, not connected, or no reply from the Teensy | FT232RL (DTR sits high unless the server pulls it low) |
-| Teensy powered, FT232RL unpowered (server PC off) | Teensy (pin 2 is high whenever green is off) |
-| Connected and sending | Nobody: green is on instead |
-| Connected and paused | Teensy |
+| Teensy powered, FT232RL unpowered (server PC off) | Teensy (pin 2 is high whenever it isn't connected) |
+| Not connected, both powered | Both (same LED) |
+| Connected (sending or paused) | Nobody: green or yellow is on instead |
+
+Green and yellow each go straight from their pin through a resistor (120–330 Ω, chosen by eye) to GND, staying under about 8 mA per pin.
+
+The blue ring is rated 12–24 V with a built-in resistor, so it's too dim on a 3.3 V pin. Pin 6 switches it on 5 V through a 2N3904 transistor instead:
+
+```
+Teensy VIN (5 V) ── ring + ── ring − ── C
+Teensy pin 6 ── 1 kΩ ──────────────── B   2N3904 (flat face toward you: E B C)
+Teensy GND ────────────────────────── E
+```
+
+No firmware change is needed; pin 6 is still driven high for on.
 
 The jiggler keeps the target awake through short breaks so it doesn't lock. When there's been no real input, it moves the pointer a few pixels and back at random gaps of 1.5–4.5 minutes. After an hour without real input it stops, so the target still locks if you've actually left. The hour restarts with any real input or when the switch is turned on. It runs on the Teensy alone, whether or not the server is running. Timings are constants at the top of `TeensyKVM.ino`.
 
@@ -133,7 +148,7 @@ The jiggler keeps the target awake through short breaks so it doesn't lock. When
 
 - **Windows shows "Unknown USB Device (Device Descriptor Request Failed)" when the FT232RL is plugged in.** Usually a charge-only USB cable. Try a known data cable, a port on the back of the PC, and the FT232RL on its own with the Teensy wires disconnected. If it still fails, the board (or a counterfeit FTDI chip) is bad.
 - **Keys appear on the target as garbage.** The baud rate doesn't match. Teensy mode always uses 115200, matching the firmware.
-- **Green LED stays on and the jiggler never runs.** The Teensy has old firmware. Reflash.
+- **The LEDs don't match the server's state, or the blue ring never lights.** The Teensy has old firmware. Reflash.
 - **Keys missing on the target.** The virtual-key code isn't in `vkToHid()` in `TeensyKVM.ino`.
 
 ## Other modes (legacy)

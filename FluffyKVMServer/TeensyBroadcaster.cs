@@ -1,4 +1,5 @@
-﻿using System;
+﻿using FluffyKVM;
+using System;
 using System.IO;
 
 namespace FluffyKVMServer
@@ -23,15 +24,30 @@ namespace FluffyKVMServer
       _link.SetConnected(true);
     }
 
+    private static readonly string StateChangePrefix = (int)MessageType.StateChange + "_";
+
     // Throws if the port is gone (e.g. the adapter was unplugged); ServerSideManager handles it.
     public void SendMessageToListener(string msg)
     {
+      // The heartbeat repeats the state, so record it before sending: a heartbeat written after this
+      // message then can't carry the old state.
+      if (msg.StartsWith(StateChangePrefix))
+      {
+        switch (msg.Substring(StateChangePrefix.Length))
+        {
+          case "0": _link.SetServerState(ServerState.Paused); break;
+          case "1": _link.SetServerState(ServerState.Sending); break;
+          case "2": _link.SetServerState(ServerState.Disconnected); break;
+        }
+      }
+
       _link.WriteLine(msg);
     }
 
     public void Dispose()
     {
       _link.PortLost -= Link_PortLost;
+      _link.SetServerState(ServerState.Disconnected);
       _link.SetConnected(false);
     }
 

@@ -11,8 +11,9 @@ namespace FluffyKVMServer
   /// Keeps the FT232RL's port open for as long as it's plugged in (and Teensy mode is selected), not just while
   /// connected, so the window can show whether the Teensy is answering before you click Connect.
   ///
-  /// Sends "8_&lt;n&gt;" every second. The Teensy uses it to release any held keys if the server goes quiet, and
-  /// answers "8_&lt;n&gt;_&lt;state&gt;". The answers only feed Status, for display: a missing answer never
+  /// Sends "8_&lt;n&gt;_&lt;S|P|D&gt;" every second: sending, paused or disconnected. The Teensy uses it to release
+  /// any held keys if the server goes quiet, and to put its LEDs right if it missed a StateChange (e.g. it
+  /// restarted). It answers "&lt;heartbeat&gt;_&lt;state&gt;". The answers only feed Status, for display: a missing answer never
   /// disconnects, since the Teensy goes quiet whenever the target PC powers down its USB port.
   ///
   /// If the port breaks (unplugged, or the PC slept), it's closed and reopened on a later heartbeat.
@@ -21,6 +22,9 @@ namespace FluffyKVMServer
   /// (LED on) whenever nothing drives it: server not running, port closed, PC booting. The server pulls it low
   /// (LED off) only while connected and the Teensy is replying, which is when the Teensy lights its own LEDs.
   /// </summary>
+  /// <summary>What the server is doing, repeated in every heartbeat.</summary>
+  public enum ServerState { Disconnected, Paused, Sending }
+
   public sealed class TeensyLink : ITeensyLink, IDisposable
   {
     private const int HeartbeatIntervalMs = 1000;
@@ -50,6 +54,7 @@ namespace FluffyKVMServer
     private int _heartbeatCount;
     private volatile bool _disposed;
     private volatile bool _connected;
+    private volatile ServerState _serverState = ServerState.Disconnected;
 
     public event EventHandler StatusChanged;
 
@@ -126,8 +131,20 @@ namespace FluffyKVMServer
       UpdateRedLed();
     }
 
+    /// <summary>Set before sending the matching StateChange; the next heartbeat repeats it.</summary>
+    public void SetServerState(ServerState state)
+    {
+      _serverState = state;
+    }
+
     /// <summary>Throws IOException if the port isn't open or the write fails; a failed write also raises PortLost.</summary>
     public void WriteLine(string line)
+    {
+      Write(() => line);
+    }
+
+    // The line is made inside the port lock so a heartbeat picks up the state as of when it's written.
+    private void Write(Func<string> makeLine)
     {
       Exception failure;
       lock (_portLock)
@@ -137,7 +154,7 @@ namespace FluffyKVMServer
 
         try
         {
-          _port.Write(line + '\n');
+          _port.Write(makeLine() + '\n');
           return;
         }
         catch (Exception ex)
@@ -179,7 +196,7 @@ namespace FluffyKVMServer
       {
         try
         {
-          WriteLine(HeartbeatPrefix + Interlocked.Increment(ref _heartbeatCount));
+          Write(() => HeartbeatPrefix + Interlocked.Increment(ref _heartbeatCount) + "_" + StateCode(_serverState));
         }
         catch (IOException)
         {
@@ -190,6 +207,16 @@ namespace FluffyKVMServer
       // Also notices when replies have stopped.
       RaiseIfChanged();
       UpdateRedLed();
+    }
+
+    private static char StateCode(ServerState state)
+    {
+      switch (state)
+      {
+        case ServerState.Sending: return 'S';
+        case ServerState.Paused: return 'P';
+        default: return 'D';
+      }
     }
 
     // Updated on connect/disconnect and once a second, not from the port's DataReceived handler, which
@@ -302,7 +329,7 @@ namespace FluffyKVMServer
 
     private void HandleLineLocked(string line)
     {
-      // "8_<n>_<state>": R = ready, S = target asleep (USB suspended), U = not set up by any PC.
+      // "8_<n>_<server state>_<state>": R = ready, S = target asleep (USB suspended), U = not set up by any PC.
       if (_ignoreReplies || !line.StartsWith(HeartbeatPrefix) || line.LastIndexOf('_') != line.Length - 2)
         return;
 
