@@ -21,7 +21,9 @@ namespace FluffyKVM
   {
     Slow = 0,
     Normal = 1,
-    Fast = 2
+    Fast = 2,
+    /// <summary>Slow, Normal or Fast, picked at random for each jiggle.</summary>
+    Mixed = 3
   }
 
   /// <summary>

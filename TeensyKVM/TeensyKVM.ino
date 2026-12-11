@@ -42,7 +42,9 @@ unsigned long _jiggleMaxDelay;
 unsigned long _jiggleGiveUpAfter;
 // How each jiggle moves. Set from the server's Settings window along with the timings; must match JigglerSettings.cs.
 enum JiggleStyle { STYLE_GLIDE = 0, STYLE_JUMP = 1, STYLE_KEY_PRESS = 2, STYLE_FULL_SIMULATION = 3 };
-enum JiggleSpeed { SPEED_SLOW = 0, SPEED_NORMAL = 1, SPEED_FAST = 2 };
+enum JiggleSpeed { SPEED_SLOW = 0, SPEED_NORMAL = 1, SPEED_FAST = 2, SPEED_MIXED = 3 };
+// The speed of the jiggle in progress: the setting, or for Mixed one picked at random as each jiggle starts.
+uint32_t _jiggleSpeed = SPEED_NORMAL;
 const unsigned long JIGGLE_PIXELS_MIN = 1, JIGGLE_PIXELS_MAX = 50;
 
 // Jiggler settings, as kept in RAM and in EEPROM. The marker tells a saved copy from a blank or reused EEPROM.
@@ -273,7 +275,7 @@ bool jigglerSettingsValid(const JigglerSettings &s) {
       && s.maxPixels >= JIGGLE_PIXELS_MIN && s.maxPixels <= JIGGLE_PIXELS_MAX
       && s.maxPixels >= s.minPixels
       && s.returnToStart <= 1
-      && s.speed <= SPEED_FAST;
+      && s.speed <= SPEED_MIXED;
 }
 
 void applyJigglerSettings(const JigglerSettings &s) {
@@ -360,7 +362,7 @@ void disableJiggler(){
 
 // Pause between one-pixel steps when gliding.
 void glideStepDelay() {
-  switch (_jigglerSettings.speed) {
+  switch (_jiggleSpeed) {
     case SPEED_SLOW: delay(random(25, 60)); break;
     case SPEED_FAST: delay(random(2, 8)); break;
     default: delay(random(8, 25)); break;
@@ -386,6 +388,7 @@ void jiggle(){
   Serial.println("jiggle");
   _jiggleCount++;
   _lastJiggleAt = millis();
+  _jiggleSpeed = _jigglerSettings.speed == SPEED_MIXED ? random(SPEED_SLOW, SPEED_FAST + 1) : _jigglerSettings.speed;
 
   if (_jigglerSettings.style == STYLE_KEY_PRESS) {
     Keyboard.press(KEY_F15);
@@ -518,7 +521,7 @@ void beginNextSimMove() {
 
 // How long a move takes, per pixel, on top of a fixed start-up time: longer moves take longer, but not in proportion.
 float simMsPerPixel() {
-  switch (_jigglerSettings.speed) {
+  switch (_jiggleSpeed) {
     case SPEED_SLOW: return 2.2f;
     case SPEED_FAST: return 0.6f;
     default: return 1.2f;

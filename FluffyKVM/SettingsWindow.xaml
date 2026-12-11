@@ -49,6 +49,7 @@
             <ComboBoxItem>Slow</ComboBoxItem>
             <ComboBoxItem>Normal</ComboBoxItem>
             <ComboBoxItem>Fast</ComboBoxItem>
+            <ComboBoxItem ToolTip="Slow, Normal or Fast, picked at random for each jiggle.">Mixed</ComboBoxItem>
           </ComboBox>
         </StackPanel>
         <StackPanel x:Name="pnlDistance" Orientation="Horizontal" Margin="0,6,0,0">
