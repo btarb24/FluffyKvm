@@ -25,6 +25,29 @@ namespace FluffyKVM
       txtMinGap.Text = settings.MinGapSeconds.ToString();
       txtMaxGap.Text = settings.MaxGapSeconds.ToString();
       txtGiveUp.Text = settings.GiveUpMinutes.ToString();
+      cmbStyle.SelectedIndex = (int)settings.Style;
+      cmbSpeed.SelectedIndex = (int)settings.Speed;
+      txtMinPixels.Text = settings.MinPixels.ToString();
+      txtMaxPixels.Text = settings.MaxPixels.ToString();
+      chkReturnToStart.IsChecked = settings.ReturnToStart;
+      UpdateMovementControls();
+    }
+
+    // Distance and returning don't apply to a key press; speed only applies to gliding.
+    private void UpdateMovementControls()
+    {
+      var style = (JiggleStyle)cmbStyle.SelectedIndex;
+      var movesPointer = style != JiggleStyle.KeyPress;
+      pnlDistance.IsEnabled = movesPointer;
+      chkReturnToStart.IsEnabled = movesPointer;
+      lblSpeed.IsEnabled = cmbSpeed.IsEnabled = style == JiggleStyle.Glide;
+    }
+
+    private void CmbStyle_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+      // SelectionChanged can fire during InitializeComponent, before the other controls exist.
+      if (chkReturnToStart != null)
+        UpdateMovementControls();
     }
 
     // Send mode only applies to auto connecting.
@@ -51,13 +74,16 @@ namespace FluffyKVM
     {
       if (!int.TryParse(txtMinGap.Text.Trim(), out var minGap) ||
           !int.TryParse(txtMaxGap.Text.Trim(), out var maxGap) ||
-          !int.TryParse(txtGiveUp.Text.Trim(), out var giveUp))
+          !int.TryParse(txtGiveUp.Text.Trim(), out var giveUp) ||
+          !int.TryParse(txtMinPixels.Text.Trim(), out var minPixels) ||
+          !int.TryParse(txtMaxPixels.Text.Trim(), out var maxPixels))
       {
         MessageBox.Show(this, "Enter whole numbers.", "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
         return;
       }
 
-      var settings = new JigglerSettings(minGap, maxGap, giveUp);
+      var settings = new JigglerSettings(minGap, maxGap, giveUp, (JiggleStyle)cmbStyle.SelectedIndex,
+        minPixels, maxPixels, chkReturnToStart.IsChecked == true, (JiggleSpeed)cmbSpeed.SelectedIndex);
       var problem = settings.Validate();
       if (problem != null)
       {

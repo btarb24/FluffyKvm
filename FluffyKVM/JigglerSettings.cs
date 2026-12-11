@@ -1,7 +1,27 @@
 namespace FluffyKVM
 {
+  /// <summary>How each jiggle moves. Values are sent to the Teensy; must match JiggleStyle in TeensyKVM.ino.</summary>
+  public enum JiggleStyle
+  {
+    /// <summary>One pixel at a time.</summary>
+    Glide = 0,
+    /// <summary>The whole distance in one move.</summary>
+    Jump = 1,
+    /// <summary>Taps F15, which does nothing but counts as input; the pointer doesn't move.</summary>
+    KeyPress = 2
+  }
+
+  /// <summary>How fast a glide moves. Values are sent to the Teensy; must match JiggleSpeed in TeensyKVM.ino.</summary>
+  public enum JiggleSpeed
+  {
+    Slow = 0,
+    Normal = 1,
+    Fast = 2
+  }
+
   /// <summary>
-  /// How the Teensy's jiggler behaves. The server sends these as "10_&lt;min seconds&gt;_&lt;max seconds&gt;_&lt;give-up minutes&gt;";
+  /// How the Teensy's jiggler behaves. The server sends these as
+  /// "10_&lt;min gap s&gt;_&lt;max gap s&gt;_&lt;give-up min&gt;_&lt;style&gt;_&lt;min px&gt;_&lt;max px&gt;_&lt;return 0|1&gt;_&lt;speed&gt;";
   /// the Teensy saves them in its EEPROM so they still apply when the server isn't running.
   /// </summary>
   public sealed class JigglerSettings
@@ -11,19 +31,33 @@ namespace FluffyKVM
     public const int MaxGapSecondsLimit = 3600;
     public const int MinGiveUpMinutes = 1;
     public const int MaxGiveUpMinutes = 1440;
+    public const int MinPixelsLimit = 1;
+    public const int MaxPixelsLimit = 50;
 
     public const int DefaultMinGapSeconds = 90;
     public const int DefaultMaxGapSeconds = 270;
     public const int DefaultGiveUpMinutes = 60;
+    public const JiggleStyle DefaultStyle = JiggleStyle.Glide;
+    public const int DefaultMinPixels = 2;
+    public const int DefaultMaxPixels = 5;
+    public const bool DefaultReturnToStart = true;
+    public const JiggleSpeed DefaultSpeed = JiggleSpeed.Normal;
 
-    public JigglerSettings(int minGapSeconds, int maxGapSeconds, int giveUpMinutes)
+    public JigglerSettings(int minGapSeconds, int maxGapSeconds, int giveUpMinutes,
+      JiggleStyle style, int minPixels, int maxPixels, bool returnToStart, JiggleSpeed speed)
     {
       MinGapSeconds = minGapSeconds;
       MaxGapSeconds = maxGapSeconds;
       GiveUpMinutes = giveUpMinutes;
+      Style = style;
+      MinPixels = minPixels;
+      MaxPixels = maxPixels;
+      ReturnToStart = returnToStart;
+      Speed = speed;
     }
 
-    public static JigglerSettings Defaults => new JigglerSettings(DefaultMinGapSeconds, DefaultMaxGapSeconds, DefaultGiveUpMinutes);
+    public static JigglerSettings Defaults => new JigglerSettings(DefaultMinGapSeconds, DefaultMaxGapSeconds, DefaultGiveUpMinutes,
+      DefaultStyle, DefaultMinPixels, DefaultMaxPixels, DefaultReturnToStart, DefaultSpeed);
 
     /// <summary>Shortest random gap between jiggles.</summary>
     public int MinGapSeconds { get; }
@@ -33,6 +67,20 @@ namespace FluffyKVM
 
     /// <summary>Stop jiggling after this long without real input, so the target still locks if you've left.</summary>
     public int GiveUpMinutes { get; }
+
+    public JiggleStyle Style { get; }
+
+    /// <summary>Shortest random distance moved, in pixels. Not used for KeyPress.</summary>
+    public int MinPixels { get; }
+
+    /// <summary>Longest random distance moved, in pixels. Not used for KeyPress.</summary>
+    public int MaxPixels { get; }
+
+    /// <summary>Move back afterwards, so the pointer doesn't drift. Not used for KeyPress.</summary>
+    public bool ReturnToStart { get; }
+
+    /// <summary>Only used for Glide.</summary>
+    public JiggleSpeed Speed { get; }
 
     /// <summary>Why these can't be used, or null if they can.</summary>
     public string Validate()
@@ -44,15 +92,25 @@ namespace FluffyKVM
         return "The second jiggle time can't be smaller than the first.";
       if (GiveUpMinutes < MinGiveUpMinutes || GiveUpMinutes > MaxGiveUpMinutes)
         return $"Deactivate after must be between {MinGiveUpMinutes} and {MaxGiveUpMinutes} minutes.";
+      if (!System.Enum.IsDefined(typeof(JiggleStyle), Style) || !System.Enum.IsDefined(typeof(JiggleSpeed), Speed))
+        return "Choose a movement and a speed.";
+      if (MinPixels < MinPixelsLimit || MinPixels > MaxPixelsLimit ||
+          MaxPixels < MinPixelsLimit || MaxPixels > MaxPixelsLimit)
+        return $"Both distances must be between {MinPixelsLimit} and {MaxPixelsLimit} pixels.";
+      if (MaxPixels < MinPixels)
+        return "The second distance can't be smaller than the first.";
       return null;
     }
 
-    public string ToMessage() => $"{(int)MessageType.JigglerSettings}_{MinGapSeconds}_{MaxGapSeconds}_{GiveUpMinutes}";
+    public string ToMessage() =>
+      $"{(int)MessageType.JigglerSettings}_{MinGapSeconds}_{MaxGapSeconds}_{GiveUpMinutes}" +
+      $"_{(int)Style}_{MinPixels}_{MaxPixels}_{(ReturnToStart ? 1 : 0)}_{(int)Speed}";
 
     public static JigglerSettings Load()
     {
       var s = Properties.Settings.Default;
-      var settings = new JigglerSettings(s.jiggleMinGapSeconds, s.jiggleMaxGapSeconds, s.jiggleGiveUpMinutes);
+      var settings = new JigglerSettings(s.jiggleMinGapSeconds, s.jiggleMaxGapSeconds, s.jiggleGiveUpMinutes,
+        (JiggleStyle)s.jiggleStyle, s.jiggleMinPixels, s.jiggleMaxPixels, s.jiggleReturnToStart, (JiggleSpeed)s.jiggleSpeed);
       return settings.Validate() == null ? settings : Defaults;
     }
 
@@ -62,6 +120,11 @@ namespace FluffyKVM
       s.jiggleMinGapSeconds = MinGapSeconds;
       s.jiggleMaxGapSeconds = MaxGapSeconds;
       s.jiggleGiveUpMinutes = GiveUpMinutes;
+      s.jiggleStyle = (int)Style;
+      s.jiggleMinPixels = MinPixels;
+      s.jiggleMaxPixels = MaxPixels;
+      s.jiggleReturnToStart = ReturnToStart;
+      s.jiggleSpeed = (int)Speed;
       s.Save();
     }
   }

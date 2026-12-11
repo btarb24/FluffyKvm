@@ -157,6 +157,66 @@ namespace FluffyKVM.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int jiggleStyle {
+            get {
+                return ((int)(this["jiggleStyle"]));
+            }
+            set {
+                this["jiggleStyle"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("2")]
+        public int jiggleMinPixels {
+            get {
+                return ((int)(this["jiggleMinPixels"]));
+            }
+            set {
+                this["jiggleMinPixels"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("5")]
+        public int jiggleMaxPixels {
+            get {
+                return ((int)(this["jiggleMaxPixels"]));
+            }
+            set {
+                this["jiggleMaxPixels"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool jiggleReturnToStart {
+            get {
+                return ((bool)(this["jiggleReturnToStart"]));
+            }
+            set {
+                this["jiggleReturnToStart"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("1")]
+        public int jiggleSpeed {
+            get {
+                return ((int)(this["jiggleSpeed"]));
+            }
+            set {
+                this["jiggleSpeed"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool autoConnect {
             get {

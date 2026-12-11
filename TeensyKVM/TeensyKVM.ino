@@ -33,6 +33,34 @@ const unsigned long JIGGLE_GIVE_UP_MIN_MIN = 1, JIGGLE_GIVE_UP_MIN_MAX = 1440;
 unsigned long _jiggleMinDelay;
 unsigned long _jiggleMaxDelay;
 unsigned long _jiggleGiveUpAfter;
+// How each jiggle moves. Set from the server's Settings window along with the timings; must match JigglerSettings.cs.
+enum JiggleStyle { STYLE_GLIDE = 0, STYLE_JUMP = 1, STYLE_KEY_PRESS = 2 };
+enum JiggleSpeed { SPEED_SLOW = 0, SPEED_NORMAL = 1, SPEED_FAST = 2 };
+const unsigned long JIGGLE_PIXELS_MIN = 1, JIGGLE_PIXELS_MAX = 50;
+
+// Jiggler settings, as kept in RAM and in EEPROM. The marker tells a saved copy from a blank or reused EEPROM.
+// "JIG1" was the first version, which had only the three timings; its layout is the start of this one.
+const uint32_t JIGGLER_SETTINGS_MARKER_V1 = 0x4A494731; // "JIG1"
+const uint32_t JIGGLER_SETTINGS_MARKER = 0x4A494732;    // "JIG2"
+const int JIGGLER_SETTINGS_ADDRESS = 0;
+struct JigglerSettings {
+  uint32_t marker;
+  uint32_t minGapSeconds;
+  uint32_t maxGapSeconds;
+  uint32_t giveUpMinutes;
+  uint32_t style;
+  uint32_t minPixels;
+  uint32_t maxPixels;
+  uint32_t returnToStart; // 0 or 1
+  uint32_t speed;
+};
+JigglerSettings _jigglerSettings;
+
+const JigglerSettings DEFAULT_JIGGLER_SETTINGS = {
+  JIGGLER_SETTINGS_MARKER, DEFAULT_JIGGLE_MIN_GAP_S, DEFAULT_JIGGLE_MAX_GAP_S, DEFAULT_JIGGLE_GIVE_UP_MIN,
+  STYLE_GLIDE, 2, 5, 1, SPEED_NORMAL
+};
+
 unsigned long _lastMessage;
 // The server sends a heartbeat every second while running. If it goes quiet (unplugged, crashed), stop acting on
 // stale state: release anything held so no key or button stays stuck down on the target.
@@ -159,61 +187,85 @@ void scheduleNextJiggle(){
   _nextJiggleDelay = random(_jiggleMinDelay, _jiggleMaxDelay + 1);
 }
 
-// Jiggler settings as stored in EEPROM. The marker tells a saved copy from a blank or reused EEPROM.
-const uint32_t JIGGLER_SETTINGS_MARKER = 0x4A494731; // "JIG1"
-const int JIGGLER_SETTINGS_ADDRESS = 0;
-struct StoredJigglerSettings {
-  uint32_t marker;
-  uint32_t minGapSeconds;
-  uint32_t maxGapSeconds;
-  uint32_t giveUpMinutes;
-};
-
-bool jigglerSettingsValid(unsigned long minGapS, unsigned long maxGapS, unsigned long giveUpMin) {
-  return minGapS >= JIGGLE_GAP_S_MIN && minGapS <= JIGGLE_GAP_S_MAX
-      && maxGapS >= JIGGLE_GAP_S_MIN && maxGapS <= JIGGLE_GAP_S_MAX
-      && maxGapS >= minGapS
-      && giveUpMin >= JIGGLE_GIVE_UP_MIN_MIN && giveUpMin <= JIGGLE_GIVE_UP_MIN_MAX;
+bool jigglerTimingsValid(const JigglerSettings &s) {
+  return s.minGapSeconds >= JIGGLE_GAP_S_MIN && s.minGapSeconds <= JIGGLE_GAP_S_MAX
+      && s.maxGapSeconds >= JIGGLE_GAP_S_MIN && s.maxGapSeconds <= JIGGLE_GAP_S_MAX
+      && s.maxGapSeconds >= s.minGapSeconds
+      && s.giveUpMinutes >= JIGGLE_GIVE_UP_MIN_MIN && s.giveUpMinutes <= JIGGLE_GIVE_UP_MIN_MAX;
 }
 
-void applyJigglerSettings(unsigned long minGapS, unsigned long maxGapS, unsigned long giveUpMin) {
-  _jiggleMinDelay = minGapS * 1000UL;
-  _jiggleMaxDelay = maxGapS * 1000UL;
-  _jiggleGiveUpAfter = giveUpMin * 60UL * 1000UL;
+bool jigglerSettingsValid(const JigglerSettings &s) {
+  return jigglerTimingsValid(s)
+      && s.style <= STYLE_KEY_PRESS
+      && s.minPixels >= JIGGLE_PIXELS_MIN && s.minPixels <= JIGGLE_PIXELS_MAX
+      && s.maxPixels >= JIGGLE_PIXELS_MIN && s.maxPixels <= JIGGLE_PIXELS_MAX
+      && s.maxPixels >= s.minPixels
+      && s.returnToStart <= 1
+      && s.speed <= SPEED_FAST;
+}
+
+void applyJigglerSettings(const JigglerSettings &s) {
+  _jigglerSettings = s;
+  _jigglerSettings.marker = JIGGLER_SETTINGS_MARKER;
+  _jiggleMinDelay = s.minGapSeconds * 1000UL;
+  _jiggleMaxDelay = s.maxGapSeconds * 1000UL;
+  _jiggleGiveUpAfter = s.giveUpMinutes * 60UL * 1000UL;
 }
 
 void loadJigglerSettings() {
-  StoredJigglerSettings stored;
+  JigglerSettings stored;
   EEPROM.get(JIGGLER_SETTINGS_ADDRESS, stored);
-  if (stored.marker == JIGGLER_SETTINGS_MARKER && jigglerSettingsValid(stored.minGapSeconds, stored.maxGapSeconds, stored.giveUpMinutes))
-    applyJigglerSettings(stored.minGapSeconds, stored.maxGapSeconds, stored.giveUpMinutes);
-  else
-    applyJigglerSettings(DEFAULT_JIGGLE_MIN_GAP_S, DEFAULT_JIGGLE_MAX_GAP_S, DEFAULT_JIGGLE_GIVE_UP_MIN);
+
+  if (stored.marker == JIGGLER_SETTINGS_MARKER && jigglerSettingsValid(stored)) {
+    applyJigglerSettings(stored);
+    return;
+  }
+
+  JigglerSettings settings = DEFAULT_JIGGLER_SETTINGS;
+  if (stored.marker == JIGGLER_SETTINGS_MARKER_V1 && jigglerTimingsValid(stored)) {
+    // Saved before the movement settings existed: keep its timings.
+    settings.minGapSeconds = stored.minGapSeconds;
+    settings.maxGapSeconds = stored.maxGapSeconds;
+    settings.giveUpMinutes = stored.giveUpMinutes;
+  }
+  applyJigglerSettings(settings);
 }
 
-// "10_<min gap seconds>_<max gap seconds>_<give-up minutes>" from the server's Settings window. The server sends
-// it whenever the Teensy starts answering, so it's only written to EEPROM when something actually changed.
+// "10_<min gap s>_<max gap s>_<give-up min>_<style>_<min px>_<max px>_<return 0|1>_<speed>" from the server's
+// Settings window. The server sends it whenever the Teensy starts answering, so it's only written to EEPROM when
+// something actually changed. Fields after the give-up time may be missing; those keep their current values.
 void handleJigglerSettings(const String &msg) {
-  int sep1 = msg.indexOf('_');
-  int sep2 = msg.indexOf('_', sep1 + 1);
-  int sep3 = msg.indexOf('_', sep2 + 1);
-  if (sep1 == -1 || sep2 == -1 || sep3 == -1)
+  const int MAX_FIELDS = 8;
+  long fields[MAX_FIELDS];
+  int count = 0;
+  int start = msg.indexOf('_') + 1;
+  while (start > 0 && count < MAX_FIELDS) {
+    int end = msg.indexOf('_', start);
+    fields[count++] = (end == -1 ? msg.substring(start) : msg.substring(start, end)).toInt();
+    start = end + 1;
+  }
+  if (count < 3)
+    return;
+  for (int i = 0; i < count; i++)
+    if (fields[i] < 0)
+      return;
+
+  JigglerSettings settings = _jigglerSettings;
+  uint32_t *target[MAX_FIELDS] = { &settings.minGapSeconds, &settings.maxGapSeconds, &settings.giveUpMinutes,
+    &settings.style, &settings.minPixels, &settings.maxPixels, &settings.returnToStart, &settings.speed };
+  for (int i = 0; i < count; i++)
+    *target[i] = (uint32_t)fields[i];
+
+  if (!jigglerSettingsValid(settings) || memcmp(&settings, &_jigglerSettings, sizeof(settings)) == 0)
     return;
 
-  long minGapS = msg.substring(sep1 + 1, sep2).toInt();
-  long maxGapS = msg.substring(sep2 + 1, sep3).toInt();
-  long giveUpMin = msg.substring(sep3 + 1).toInt();
-  if (minGapS < 0 || maxGapS < 0 || giveUpMin < 0 || !jigglerSettingsValid(minGapS, maxGapS, giveUpMin))
-    return;
+  bool timingsChanged = settings.minGapSeconds != _jigglerSettings.minGapSeconds
+      || settings.maxGapSeconds != _jigglerSettings.maxGapSeconds;
+  applyJigglerSettings(settings);
+  if (timingsChanged)
+    scheduleNextJiggle();
 
-  if (_jiggleMinDelay == minGapS * 1000UL && _jiggleMaxDelay == maxGapS * 1000UL && _jiggleGiveUpAfter == giveUpMin * 60UL * 1000UL)
-    return;
-
-  applyJigglerSettings(minGapS, maxGapS, giveUpMin);
-  scheduleNextJiggle();
-
-  StoredJigglerSettings stored = { JIGGLER_SETTINGS_MARKER, (uint32_t)minGapS, (uint32_t)maxGapS, (uint32_t)giveUpMin };
-  EEPROM.put(JIGGLER_SETTINGS_ADDRESS, stored);
+  EEPROM.put(JIGGLER_SETTINGS_ADDRESS, _jigglerSettings);
 
   Serial.print("jiggler settings: ");
   Serial.println(msg);
@@ -234,27 +286,53 @@ void disableJiggler(){
   Serial.println("jiggler disabled");
 }
 
-// Move a few pixels in a random direction, one small step at a time, then retrace back to the start.
+// Pause between one-pixel steps when gliding.
+void glideStepDelay() {
+  switch (_jigglerSettings.speed) {
+    case SPEED_SLOW: delay(random(25, 60)); break;
+    case SPEED_FAST: delay(random(2, 8)); break;
+    default: delay(random(8, 25)); break;
+  }
+}
+
+// Moves the pointer `pixels` in direction (dx, dy), each -1, 0 or 1: one pixel at a time, or all at once.
+void jiggleMove(int dx, int dy, int pixels) {
+  if (_jigglerSettings.style == STYLE_JUMP) {
+    Mouse.move(dx * pixels, dy * pixels);
+    return;
+  }
+
+  for (int i = 0; i < pixels; i++) {
+    Mouse.move(dx, dy);
+    glideStepDelay();
+  }
+}
+
+// One jiggle, as set in the server's Settings window: move a few pixels in a random direction (then usually back,
+// so the pointer doesn't drift), or tap F15, a key that does nothing but still counts as input.
 void jiggle(){
   Serial.println("jiggle");
+
+  if (_jigglerSettings.style == STYLE_KEY_PRESS) {
+    Keyboard.press(KEY_F15);
+    delay(random(30, 80));
+    Keyboard.release(KEY_F15);
+    blinkJiggleLed();
+    return;
+  }
 
   int dx = random(-1, 2); // -1, 0, 1
   int dy = random(-1, 2);
   if (dx == 0 && dy == 0)
     dx = random(0, 2) ? 1 : -1;
 
-  int steps = random(2, 6);
+  int pixels = random(_jigglerSettings.minPixels, _jigglerSettings.maxPixels + 1);
 
-  for (int i = 0; i < steps; i++) {
-    Mouse.move(dx, dy);
-    delay(random(8, 25));
-  }
+  jiggleMove(dx, dy, pixels);
 
-  delay(random(60, 200));
-
-  for (int i = 0; i < steps; i++) {
-    Mouse.move(-dx, -dy);
-    delay(random(8, 25));
+  if (_jigglerSettings.returnToStart) {
+    delay(random(60, 200));
+    jiggleMove(-dx, -dy, pixels);
   }
 
   blinkJiggleLed();
