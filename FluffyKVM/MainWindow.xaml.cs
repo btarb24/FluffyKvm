@@ -56,6 +56,7 @@ namespace FluffyKVM
 
       _trayIcon.ShowRequested += (s, e) => ShowAndActivate();
       _trayIcon.SettingsRequested += (s, e) => ShowSettings();
+      _trayIcon.DebugRequested += (s, e) => ShowDebug();
       _trayIcon.ExitRequested += (s, e) => Close();
       SetLinkState(LinkState.Disconnected);
 
@@ -496,79 +497,33 @@ namespace FluffyKVM
       }));
     }
 
+    // Raised from the input hook threads. Counted always; only shown while the Debug window is open.
     private void Manager_MessageActivity(object sender, MessageActivityEventArgs args)
     {
-      _count++;
-      Dispatcher.Invoke(() =>
-      {
-        if (chkShowCount.IsChecked == true)
-          lblCount.Text = _count.ToString();
+      var count = System.Threading.Interlocked.Increment(ref _count);
+      if (_debugWindow == null)
+        return;
 
-        bool showMessage = false;
-        switch (args.MessageType)
-        {
-          case MessageType.General:
-            showMessage = true;
-            break;
-
-          case MessageType.KeyDown:
-          case MessageType.KeyUp:
-          case MessageType.LockKeySync:
-            showMessage = chkShowKbMessages.IsChecked == true;
-            break;
-
-          case MessageType.MouseMove:
-          case MessageType.MouseDown:
-          case MessageType.MouseUp:
-          case MessageType.MouseWheel:
-          case MessageType.MouseHWheel:
-            showMessage = chkShowMouseMessages.IsChecked == true;
-            break;
-        }
-
-        if (showMessage)
-          lstMessages.Items.Insert(0, AdaptMessageActivityForDisplay(args));
-
-        if (lstMessages.Items.Count > 30)
-          lstMessages.Items.RemoveAt(30);
-      });
+      // BeginInvoke, not Invoke: don't hold up the input hook while the window draws.
+      Dispatcher.BeginInvoke(new Action(() => _debugWindow?.AddActivity(args, count)));
     }
 
-    private string AdaptMessageActivityForDisplay(MessageActivityEventArgs args)
+    // Set and cleared on the UI thread; read from the hook threads only to skip work while it's closed.
+    private volatile DebugWindow _debugWindow;
+
+    private void ShowDebug()
     {
-      var action = "";
-      switch (args.MessageType)
+      if (_debugWindow == null)
       {
-        case MessageType.General:
-          action = "gen";
-          break;
-        case MessageType.KeyDown:
-          action = "kDn";
-          break;
-        case MessageType.KeyUp:
-          action = "kUp";
-          break;
-        case MessageType.MouseMove:
-          action = "mMo";
-          break;
-        case MessageType.MouseDown:
-          action = "mDn";
-          break;
-        case MessageType.MouseUp:
-          action = "mUp";
-          break;
-        case MessageType.MouseWheel:
-          action = "mWh";
-          break;
-        case MessageType.MouseHWheel:
-          action = "mHWh";
-          break;
-        case MessageType.LockKeySync:
-          action = "LockKeySync";
-          break;
+        var window = new DebugWindow(_count);
+        window.Closed += (s, e) => _debugWindow = null;
+        _debugWindow = window;
       }
 
-      return $"{action} {args.Message.Substring(2)}";
+      _debugWindow.Show();
+      if (_debugWindow.WindowState == WindowState.Minimized)
+        _debugWindow.WindowState = WindowState.Normal;
+      _debugWindow.Activate();
     }
 
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -576,34 +531,9 @@ namespace FluffyKVM
       Stop();
       if (_teensyLink != null)
         _teensyLink.StatusChanged -= TeensyLink_StatusChanged;
+      _debugWindow?.Close();
       // The apps end with Environment.Exit, which skips finalizers, so remove the tray icon explicitly.
       _trayIcon.Dispose();
-    }
-
-    private void ChkShowMessages_Checked(object sender, RoutedEventArgs e)
-    {
-      lstMessages.Items.Clear();
-      if (chkShowKbMessages.IsChecked == true || chkShowMouseMessages.IsChecked == true)
-      {
-        lstMessages.Visibility = Visibility.Visible;
-      }
-      else
-      {
-        lstMessages.Visibility = Visibility.Collapsed;
-      }
-    }
-
-    private void ChkShowCount_Checked(object sender, RoutedEventArgs e)
-    {
-      lstMessages.Items.Clear();
-      if (chkShowCount.IsChecked == true)
-      {
-        lblCount.Visibility = Visibility.Visible;
-      }
-      else
-      {
-        lblCount.Visibility = Visibility.Collapsed;
-      }
     }
 
     private void RadProtocol_Checked(object sender, RoutedEventArgs e)
@@ -696,9 +626,6 @@ namespace FluffyKVM
     private void SaveConfig()
     {
       Properties.Settings.Default["protocol"] = GetProtocol().ToString();
-      Properties.Settings.Default["showKeyboardMessages"] = chkShowKbMessages.IsChecked == true;
-      Properties.Settings.Default["showMouseMessages"] = chkShowMouseMessages.IsChecked == true;
-      Properties.Settings.Default["showCount"] = chkShowCount.IsChecked == true;
       if (GetProtocol() == TransportProtocol.USB)
       {
         Properties.Settings.Default["serialPort"] = cmbSerialPort.SelectionBoxItem as string;
@@ -737,10 +664,6 @@ namespace FluffyKVM
             break;
         }
       }
-
-      chkShowKbMessages.IsChecked = Properties.Settings.Default.showKeyboardMessages;
-      chkShowMouseMessages.IsChecked = Properties.Settings.Default.showMouseMessages;
-      chkShowCount.IsChecked = Properties.Settings.Default.showCount;
 
       var serialPortStr = Properties.Settings.Default.serialPort;
       if (!string.IsNullOrEmpty(serialPortStr))

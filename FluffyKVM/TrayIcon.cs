@@ -24,6 +24,7 @@ namespace FluffyKVM
 
     public event EventHandler ShowRequested;
     public event EventHandler SettingsRequested;
+    public event EventHandler DebugRequested;
     public event EventHandler ExitRequested;
 
     public TrayIcon()
@@ -32,6 +33,7 @@ namespace FluffyKVM
       menu.Items.Add("Show", null, (s, e) => ShowRequested?.Invoke(this, EventArgs.Empty));
       _settingsItem = menu.Items.Add("Settings", null, (s, e) => SettingsRequested?.Invoke(this, EventArgs.Empty));
       _settingsItem.Visible = false;
+      menu.Items.Add("Debug", null, (s, e) => DebugRequested?.Invoke(this, EventArgs.Empty));
       menu.Items.Add("Exit", null, (s, e) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
       _notifyIcon = new NotifyIcon { ContextMenuStrip = menu, Icon = _icons[LinkState.Disconnected], Visible = true };

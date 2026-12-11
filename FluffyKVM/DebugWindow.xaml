@@ -1,0 +1,14 @@
+<Window x:Class="FluffyKVM.DebugWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Debug" Width="420" Height="380" MinWidth="300" MinHeight="150">
+  <DockPanel Margin="10" LastChildFill="True">
+    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top">
+      <CheckBox x:Name="chkShowKbMessages" Checked="ChkShowMessages_Changed" Unchecked="ChkShowMessages_Changed">Show KB</CheckBox>
+      <CheckBox x:Name="chkShowMouseMessages" Margin="20,0,0,0" Checked="ChkShowMessages_Changed" Unchecked="ChkShowMessages_Changed">Show Mouse</CheckBox>
+      <CheckBox x:Name="chkShowCount" Margin="20,0,0,0" Checked="ChkShowCount_Changed" Unchecked="ChkShowCount_Changed">Show Count: </CheckBox>
+      <TextBlock x:Name="lblCount" Margin="3,-1,0,0"/>
+    </StackPanel>
+    <ListBox x:Name="lstMessages" Margin="0,10,0,0"/>
+  </DockPanel>
+</Window>
