@@ -129,6 +129,11 @@ void loop() {
         handleHeartbeat(_inputBuffer);
       } else if (_inputBuffer.startsWith("10_")) {
         handleJigglerSettings(_inputBuffer);
+      } else if (_inputBuffer.startsWith("11_")) {
+        // Jiggle Now, from the server's Debug window: one jiggle with the current settings, even if the switch
+        // is off or the jiggler gave up, so the movement can be watched. Counts as a jiggle, not as input.
+        jiggle();
+        _lastJiggle = millis();
       } else {
         digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
         processMessage(_inputBuffer);

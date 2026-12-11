@@ -515,7 +515,7 @@ namespace FluffyKVM
     {
       if (_debugWindow == null)
       {
-        var window = new DebugWindow(_count);
+        var window = new DebugWindow(_count, _teensyLink);
         window.Closed += (s, e) => _debugWindow = null;
         _debugWindow = window;
       }

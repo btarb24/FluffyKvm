@@ -147,6 +147,8 @@ The jiggler keeps the target awake through short breaks so it doesn't lock. When
 
 To change how often it jiggles, how long until it deactivates, and how each jiggle moves, click the **Settings** link in the top right of the server window. Each jiggle can **Glide** (one pixel at a time, at a slow, normal or fast speed), **Jump** (the whole distance at once), or be a **Key press** that taps F15, a key nothing uses, without moving the pointer. You can also set the distance (1–50 pixels, picked at random between the two numbers) and whether the pointer returns to where it started. The defaults are a 2–5 pixel glide at normal speed that returns. The server sends them to the Teensy within a second, and again whenever the Teensy starts answering (e.g. the target PC powers on). The Teensy saves them in its EEPROM, so they stay after a restart and apply without the server running. The defaults are at the top of `TeensyKVM.ino`.
 
+To watch what a jiggle looks like, open **Debug** from the server's tray menu and click **Jiggle Now**. It does one jiggle with the current settings right away, even with the switch off.
+
 ## Troubleshooting
 
 - **Windows shows "Unknown USB Device (Device Descriptor Request Failed)" when the FT232RL is plugged in.** Usually a charge-only USB cable. Try a known data cable, a port on the back of the PC, and the FT232RL on its own with the Teensy wires disconnected. If it still fails, the board (or a counterfeit FTDI chip) is bad.

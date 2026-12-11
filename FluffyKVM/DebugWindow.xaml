@@ -3,6 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Debug" Width="420" Height="380" MinWidth="300" MinHeight="150">
   <DockPanel Margin="10" LastChildFill="True">
+    <!-- Server only: the jiggler is on the Fluffy Box. -->
+    <StackPanel x:Name="pnlJiggle" Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
+      <Button x:Name="btnJiggleNow" Padding="10,2" Click="BtnJiggleNow_Click"
+              ToolTip="One jiggle with the current settings, even if the jiggler is switched off.">Jiggle Now</Button>
+      <TextBlock x:Name="lblJiggleResult" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="DimGray" TextWrapping="Wrap" MaxWidth="280"/>
+    </StackPanel>
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Top">
       <CheckBox x:Name="chkShowKbMessages" Checked="ChkShowMessages_Changed" Unchecked="ChkShowMessages_Changed">Show KB</CheckBox>
       <CheckBox x:Name="chkShowMouseMessages" Margin="20,0,0,0" Checked="ChkShowMessages_Changed" Unchecked="ChkShowMessages_Changed">Show Mouse</CheckBox>

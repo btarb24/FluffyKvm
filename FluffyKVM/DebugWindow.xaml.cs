@@ -13,9 +13,16 @@ namespace FluffyKVM
     // While filling in the checkboxes: don't save half-loaded choices.
     private bool _loading = true;
 
-    public DebugWindow(int count)
+    // Server only; null in the client.
+    private readonly ITeensyLink _teensyLink;
+
+    public DebugWindow(int count, ITeensyLink teensyLink = null)
     {
       InitializeComponent();
+
+      _teensyLink = teensyLink;
+      if (_teensyLink != null)
+        pnlJiggle.Visibility = Visibility.Visible;
 
       chkShowKbMessages.IsChecked = Properties.Settings.Default.showKeyboardMessages;
       chkShowMouseMessages.IsChecked = Properties.Settings.Default.showMouseMessages;
@@ -101,6 +108,16 @@ namespace FluffyKVM
       }
 
       return $"{action} {args.Message.Substring(2)}";
+    }
+
+    private void BtnJiggleNow_Click(object sender, RoutedEventArgs e)
+    {
+      if (!_teensyLink.JiggleNow())
+        lblJiggleResult.Text = "Couldn't send: the FT232RL isn't plugged in or its port isn't open (Fluffy Box mode only).";
+      else if (_teensyLink.Status == DestinationStatus.NoReply || _teensyLink.Status == DestinationStatus.Unknown)
+        lblJiggleResult.Text = "Sent, but the Fluffy Box isn't answering, so it may not have jiggled.";
+      else
+        lblJiggleResult.Text = $"Sent at {System.DateTime.Now:T}.";
     }
 
     private void ChkShowMessages_Changed(object sender, RoutedEventArgs e)

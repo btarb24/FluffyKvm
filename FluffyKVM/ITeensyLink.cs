@@ -31,5 +31,11 @@ namespace FluffyKVM
     /// (e.g. the target PC powered it up), so it always ends up with the latest.
     /// </summary>
     void SetJigglerSettings(JigglerSettings settings);
+
+    /// <summary>
+    /// Asks the Teensy for one jiggle with the latest settings (any unsent ones go first), whether or not the
+    /// jiggler is switched on. Returns false if the port isn't open or the write failed.
+    /// </summary>
+    bool JiggleNow();
   }
 }

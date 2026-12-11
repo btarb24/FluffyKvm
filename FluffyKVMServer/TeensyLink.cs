@@ -142,6 +142,26 @@ namespace FluffyKVMServer
       Interlocked.Exchange(ref _jigglerSettingsPending, 1);
     }
 
+    public bool JiggleNow()
+    {
+      if (!IsOpen)
+        return false;
+
+      try
+      {
+        // Settings saved a moment ago may still be waiting for the next heartbeat; the jiggle should use them.
+        SendJigglerSettingsIfPending();
+        Write(() => JiggleNowMessage);
+        return true;
+      }
+      catch (IOException)
+      {
+        return false;
+      }
+    }
+
+    private static readonly string JiggleNowMessage = (int)MessageType.JiggleNow + "_";
+
     /// <summary>Set before sending the matching StateChange; the next heartbeat repeats it.</summary>
     public void SetServerState(ServerState state)
     {
