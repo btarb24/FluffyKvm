@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="40mm" height="40mm">
+  <!-- Fluffy KVM paw, from the 16x16 tray icon. Units are icon pixels; scale freely. Black = engrave. -->
+  <ellipse fill="black" cx="7.136" cy="3.045" rx="2.082" ry="1.828" transform="rotate(-71.6 7.136 3.045)"/>  <!-- toe, 11 px -->
+  <ellipse fill="black" cx="11.750" cy="5.083" rx="2.283" ry="1.782" transform="rotate(-57.9 11.750 5.083)"/>  <!-- toe, 12 px -->
+  <ellipse fill="black" cx="2.591" cy="5.864" rx="2.248" ry="1.639" transform="rotate(74.9 2.591 5.864)"/>  <!-- toe, 11 px -->
+  <ellipse fill="black" cx="6.883" cy="11.160" rx="4.699" ry="3.326" transform="rotate(20.9 6.883 11.160)"/>  <!-- pad, 47 px -->
+  <ellipse fill="black" cx="13.500" cy="9.500" rx="1.732" ry="1.732" transform="rotate(0.0 13.500 9.500)"/>  <!-- toe, 9 px -->
+</svg>
