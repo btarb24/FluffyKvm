@@ -88,13 +88,17 @@ namespace FluffyKVMServer
     }
 
     // The link's port is already open; it stays open after Stop.
-    public void StartTeensy(TeensyLink link)
+    public void StartTeensy(TeensyLink link, bool startPaused = false)
     {
       if (_broadcaster != null)
         return;
 
       _broadcaster = new TeensyBroadcaster(link);
       _broadcaster.ConnectionLost += (s, reason) => ReportConnectionLost(reason);
+
+      // Before the hooks start, so nothing is forwarded until Right Ctrl.
+      if (startPaused)
+        _keyboardHook.PauseReporting();
 
       Start();
     }

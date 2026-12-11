@@ -93,6 +93,7 @@ While connected:
 - **Right Ctrl** pauses/resumes sending. While paused, the server's keyboard and mouse work normally on the server. Right Ctrl itself is never sent to the target.
 - **Send Ctrl+Alt+Delete**: Windows won't let the app capture Ctrl+Alt+Delete, so use this button instead. Pause with Right Ctrl, click it, and sending resumes with Ctrl+Alt+Delete pressed on the target.
 - **Send Clipboard**: pause with Right Ctrl, click it, and the clipboard text is typed on the target (about 60 characters a second) and sending resumes. Press Right Ctrl to stop early. Characters that aren't on a US keyboard (emoji, accented letters) are skipped, and the target should use a US keyboard layout.
+- **Auto connect** (Settings): connects in Teensy mode when the server starts or the FT232RL is plugged in. It connects paused unless **Enter send mode after auto connecting** is on. After you click Disconnect, it won't reconnect until the FT232RL is unplugged and plugged back in, or the server restarts.
 - Caps/Num/Scroll Lock on the target are kept in sync with the server.
 - If the FT232RL is unplugged, the server disconnects and a "Disconnected" message appears.
 - When sending pauses or you disconnect, the Teensy releases any held keys and mouse buttons. If the server goes silent for 3 seconds (unplugged, crashed), the Teensy releases them too. Sleep on the target doesn't cause errors on the server.

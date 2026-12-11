@@ -68,7 +68,7 @@ namespace FluffyKVMServer
     {
       var server = new ServerSideManager();
       if (e.IsTeensy)
-        server.StartTeensy(_teensyLink);
+        server.StartTeensy(_teensyLink, e.StartPaused);
       else
         server.StartSerial(e.ComPort, e.BaudRate);
       

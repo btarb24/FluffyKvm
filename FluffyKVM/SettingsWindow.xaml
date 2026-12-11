@@ -4,7 +4,15 @@
         Title="Settings" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <StackPanel Margin="10">
-    <TextBlock FontWeight="Bold">Jiggler</TextBlock>
+    <TextBlock FontWeight="Bold">Connection</TextBlock>
+    <CheckBox x:Name="chkAutoConnect" Margin="10,6,0,0" Checked="ChkAutoConnect_Changed" Unchecked="ChkAutoConnect_Changed">
+      Connect automatically when the Fluffy Box is detected
+    </CheckBox>
+    <CheckBox x:Name="chkAutoConnectSending" Margin="30,4,0,0">Enter send mode after auto connecting</CheckBox>
+    <TextBlock Margin="30,2,0,0" TextWrapping="Wrap" MaxWidth="320" Foreground="DimGray">
+      Otherwise it connects paused; press Right Ctrl to start sending.
+    </TextBlock>
+    <TextBlock Margin="0,14,0,0" FontWeight="Bold">Jiggler</TextBlock>
     <TextBlock Margin="10,4,0,0" TextWrapping="Wrap" MaxWidth="340" Foreground="DimGray">
       Jiggler can be disabled by turning off the blue button on the Fluffy Box. It will move the mouse if you haven't
       moved it yourself or pressed a key recently.

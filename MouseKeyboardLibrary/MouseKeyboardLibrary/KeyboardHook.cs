@@ -77,6 +77,15 @@ namespace MouseKeyboardLibrary
       }
     }
 
+    public void PauseReporting()
+    {
+      lock (_sync)
+      {
+        if (_reportingEnabled)
+          ToggleReporting();
+      }
+    }
+
     private void ToggleReporting()
     {
       _reportingEnabled = !_reportingEnabled;

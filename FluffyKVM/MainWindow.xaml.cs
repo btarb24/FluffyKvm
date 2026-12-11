@@ -21,6 +21,9 @@ namespace FluffyKVM
     private readonly ITeensyLink _teensyLink;
     private readonly TrayIcon _trayIcon = new TrayIcon();
     private readonly DispatcherTimer _deviceChangeTimer;
+    // Auto connect fires once per arrival of the FT232RL (or app start), so Disconnect isn't undone a moment later.
+    // Re-armed when the FT232RL goes away; used up by any connect, automatic or not.
+    private bool _autoConnectArmed = true;
 
     // Windows sends this to every top-level window when a device is plugged in or removed.
     private const int WM_DEVICECHANGE = 0x0219;
@@ -75,6 +78,8 @@ namespace FluffyKVM
       _deviceChangeTimer = new DispatcherTimer { Interval = DeviceChangeSettleTime };
       _deviceChangeTimer.Tick += DeviceChangeTimer_Tick;
       SourceInitialized += (s, e) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(WndProc);
+      // Not from the constructor: the app hasn't subscribed to StartSerialRequested yet.
+      Loaded += (s, e) => TryAutoConnect();
 
       this.Closing += Window_Closing;
     }
@@ -159,6 +164,26 @@ namespace FluffyKVM
       _teensyLink?.SetTeensyOnThisPc(_teensyOnThisPc);
       ApplyTeensyLinkPort();
       ShowHardwareStatus();
+
+      if (_teensyPort == null)
+        _autoConnectArmed = true;
+      TryAutoConnect();
+    }
+
+    // Server only, Teensy mode only, and only if the setting is on.
+    private void TryAutoConnect()
+    {
+      if (!IsLoaded || _teensyLink == null || !_autoConnectArmed || _manager != null)
+        return;
+      if (!Properties.Settings.Default.autoConnect || GetProtocol() != TransportProtocol.Teensy)
+        return;
+      // Stay armed: e.g. once the Teensy is moved off this PC, the next device change connects.
+      if (GetHardwareProblem() != null || !_teensyLink.IsOpen)
+        return;
+
+      _autoConnectArmed = false;
+      // Start calls UpdateHardwareStatus, which calls this; run it afterwards rather than inside.
+      Dispatcher.BeginInvoke(new Action(() => Start(autoConnect: true)));
     }
 
     // The port stays open whenever the FT232RL is here, so the Teensy can be checked before connecting.
@@ -232,14 +257,17 @@ namespace FluffyKVM
       target.Text = text;
     }
 
-    private void Start()
+    // An automatic connect shows no message boxes: nobody asked for it, and the window may be in the tray.
+    private void Start(bool autoConnect = false)
     {
       if (_manager != null)
       {
-        MessageBox.Show("Already connected.", "Error");
+        if (!autoConnect)
+          MessageBox.Show("Already connected.", "Error");
         return;
       }
-      
+
+      _autoConnectArmed = false;
       var protocol = GetProtocol();
 
       try
@@ -251,11 +279,13 @@ namespace FluffyKVM
           if (problem != null)
           {
             // With the Teensy on this PC, its keystrokes would be captured and sent right back to it.
-            MessageBox.Show(problem, "Can't connect", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (!autoConnect)
+              MessageBox.Show(problem, "Can't connect", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
           }
 
-          var args = new StartSerialEventArgs(_teensyPort, int.Parse(TeensyBaudRate), isTeensy: true);
+          var startPaused = autoConnect && !Properties.Settings.Default.autoConnectSending;
+          var args = new StartSerialEventArgs(_teensyPort, int.Parse(TeensyBaudRate), isTeensy: true, startPaused: startPaused);
 
           StartSerialRequested?.Invoke(this, args);
 
@@ -295,7 +325,8 @@ namespace FluffyKVM
       {
         // e.g. the COM port vanished or is in use, or the TCP receiver isn't listening.
         _manager = null;
-        MessageBox.Show("Could not connect: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        if (!autoConnect)
+          MessageBox.Show("Could not connect: " + ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         if (protocol == TransportProtocol.Teensy)
           UpdateHardwareStatus();
         return;

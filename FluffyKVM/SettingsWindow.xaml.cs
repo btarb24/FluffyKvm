@@ -2,13 +2,19 @@
 
 namespace FluffyKVM
 {
-  /// <summary>Server settings. On OK the jiggler settings are saved; read them from <see cref="JigglerSettings"/>.</summary>
+  /// <summary>
+  /// Server settings. On OK everything is saved; the jiggler settings are also in <see cref="JigglerSettings"/>
+  /// so they can be sent to the Fluffy Box.
+  /// </summary>
   public partial class SettingsWindow : Window
   {
     public SettingsWindow(JigglerSettings current)
     {
       InitializeComponent();
       FillIn(current);
+      chkAutoConnect.IsChecked = Properties.Settings.Default.autoConnect;
+      chkAutoConnectSending.IsChecked = Properties.Settings.Default.autoConnectSending;
+      UpdateAutoConnectSending();
       JigglerSettings = current;
     }
 
@@ -21,9 +27,24 @@ namespace FluffyKVM
       txtGiveUp.Text = settings.GiveUpMinutes.ToString();
     }
 
+    // Send mode only applies to auto connecting.
+    private void UpdateAutoConnectSending()
+    {
+      chkAutoConnectSending.IsEnabled = chkAutoConnect.IsChecked == true;
+    }
+
+    private void ChkAutoConnect_Changed(object sender, RoutedEventArgs e)
+    {
+      // Checked fires during InitializeComponent, before the dependent checkbox exists.
+      if (chkAutoConnectSending != null)
+        UpdateAutoConnectSending();
+    }
+
     private void BtnDefaults_Click(object sender, RoutedEventArgs e)
     {
       FillIn(JigglerSettings.Defaults);
+      chkAutoConnect.IsChecked = false;
+      chkAutoConnectSending.IsChecked = false;
     }
 
     private void BtnOk_Click(object sender, RoutedEventArgs e)
@@ -44,7 +65,9 @@ namespace FluffyKVM
         return;
       }
 
-      settings.Save();
+      Properties.Settings.Default.autoConnect = chkAutoConnect.IsChecked == true;
+      Properties.Settings.Default.autoConnectSending = chkAutoConnectSending.IsChecked == true;
+      settings.Save(); // Saves all of Properties.Settings.Default.
       JigglerSettings = settings;
       DialogResult = true;
     }
