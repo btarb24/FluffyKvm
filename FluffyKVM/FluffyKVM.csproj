@@ -55,6 +55,7 @@
     <Compile Include="DestinationStatus.cs" />
     <Compile Include="IManager.cs" />
     <Compile Include="JigglerSettings.cs" />
+    <Compile Include="JigglerStatus.cs" />
     <Compile Include="DebugWindow.xaml.cs">
       <DependentUpon>DebugWindow.xaml</DependentUpon>
     </Compile>

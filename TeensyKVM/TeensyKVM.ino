@@ -15,6 +15,10 @@ enum ServerState { SERVER_DISCONNECTED, SERVER_PAUSED, SERVER_SENDING };
 ServerState _serverState;
 
 boolean _jigglerEnabled;
+// The jiggler switch's latest raw reading and since when; see pollJigglerSwitch.
+const unsigned long SWITCH_DEBOUNCE_MS = 50;
+bool _switchReading;
+unsigned long _switchReadingSince;
 // Jiggler: keeps the target awake through short breaks (bathroom, lunch) without locking.
 // Each gap between jiggles is random, so there's no fixed rhythm, and each jiggle moves the pointer a few
 // pixels and back so it doesn't drift. After the give-up time (an hour by default) with no real input it
@@ -22,6 +26,9 @@ boolean _jigglerEnabled;
 volatile unsigned long _lastInput;
 volatile unsigned long _lastJiggle;
 unsigned long _nextJiggleDelay;
+// For the server's Debug window: jiggles since power-up and when the last one started.
+unsigned long _jiggleCount;
+unsigned long _lastJiggleAt;
 // Set from the server's Settings window and kept in EEPROM, so they apply without the server running.
 // These are the defaults until the server sends something else.
 const unsigned long DEFAULT_JIGGLE_MIN_GAP_S = 90;     // 1.5 minutes
@@ -131,9 +138,11 @@ void setup() {
 
   loadJigglerSettings();
   scheduleNextJiggle();
-  attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), evaluateJigglerSwitch, CHANGE);
-
-  evaluateJigglerSwitch();
+  _switchReading = digitalRead(SWITCH_PIN) == LOW;
+  if (_switchReading)
+    enableJiggler();
+  else
+    disableJiggler();
   _serverState = SERVER_SENDING; // Anything else, so setServerState below takes effect.
   setServerState(SERVER_DISCONNECTED);
 }
@@ -188,7 +197,9 @@ void loop() {
     setServerState(SERVER_DISCONNECTED);
   }
 
-  // Fresh time: the switch interrupt may have updated _lastInput/_lastJiggle after `now` was taken.
+  pollJigglerSwitch();
+
+  // Fresh time: handling messages and the switch may have taken a moment.
   unsigned long jiggleNow = millis();
   if (_simActive) {
     // Turning the switch off stops it, unless it came from Jiggle Now.
@@ -222,11 +233,26 @@ void updateJiggleLed(){
     digitalWrite(BLUE_LED_PIN, _jigglerEnabled ? HIGH : LOW);
 }
 
-void evaluateJigglerSwitch(){
-  if (digitalRead(SWITCH_PIN) == LOW)
-    enableJiggler();
-  else
-    disableJiggler();
+// The switch is polled and debounced here rather than handled in an interrupt. The interrupt fired on every
+// edge, including bounce and electrical noise on the line, and each one restarted the jiggle and give-up timers,
+// so a noisy line kept the jiggler from ever jiggling. Now only a reading that holds steady, and differs from
+// the current state, turns the jiggler on or off.
+void pollJigglerSwitch(){
+  bool on = digitalRead(SWITCH_PIN) == LOW;
+  unsigned long t = millis();
+
+  if (on != _switchReading) {
+    _switchReading = on;
+    _switchReadingSince = t;
+    return;
+  }
+
+  if (on != _jigglerEnabled && t - _switchReadingSince >= SWITCH_DEBOUNCE_MS) {
+    if (on)
+      enableJiggler();
+    else
+      disableJiggler();
+  }
 }
 
 void scheduleNextJiggle(){
@@ -358,6 +384,8 @@ void jiggleMove(int dx, int dy, int pixels) {
 // so the pointer doesn't drift), or tap F15, a key that does nothing but still counts as input.
 void jiggle(){
   Serial.println("jiggle");
+  _jiggleCount++;
+  _lastJiggleAt = millis();
 
   if (_jigglerSettings.style == STYLE_KEY_PRESS) {
     Keyboard.press(KEY_F15);
@@ -563,7 +591,7 @@ void blinkJiggleLed(){
     delay(120);
   }
 
-  // The switch interrupt may have turned the jiggler off mid-blink.
+  // Back to showing whether the jiggler is on.
   digitalWrite(BLUE_LED_PIN, _jigglerEnabled ? HIGH : LOW);
 }
 
@@ -739,7 +767,37 @@ void handleHeartbeat(const String &heartbeat) {
   Serial1.print(heartbeat);
   Serial1.print('_');
   Serial1.print(state);
+  printJigglerStatus();
   Serial1.print('\n');
+}
+
+// Appended to each heartbeat reply, for the server's main window (switch) and Debug window (everything):
+// "_<switch 0|1>_<O|W|J|G>_<s to next jiggle>_<s to give up>_<s since last jiggle, -1 if none>_<jiggle count>"
+// then the settings in use, in the same order as the settings message. O = off, W = waiting to jiggle,
+// J = jiggling now (a full simulation), G = gave up. Must match JigglerStatus.cs.
+void printJigglerStatus() {
+  unsigned long t = millis();
+  bool gaveUp = t - _lastInput >= _jiggleGiveUpAfter;
+  char jiggler = _simActive ? 'J' : !_jigglerEnabled ? 'O' : gaveUp ? 'G' : 'W';
+
+  unsigned long sinceJiggle = t - _lastJiggle;
+  long nextJiggleS = jiggler == 'W' && sinceJiggle < _nextJiggleDelay ? (_nextJiggleDelay - sinceJiggle + 999) / 1000 : 0;
+  long giveUpS = gaveUp ? 0 : (_jiggleGiveUpAfter - (t - _lastInput) + 999) / 1000;
+  long sinceLastS = _jiggleCount == 0 ? -1 : (long)((t - _lastJiggleAt) / 1000);
+
+  const JigglerSettings &s = _jigglerSettings;
+  long fields[] = {
+    _jigglerEnabled ? 1 : 0, 0, nextJiggleS, giveUpS, sinceLastS, (long)_jiggleCount,
+    (long)s.minGapSeconds, (long)s.maxGapSeconds, (long)s.giveUpMinutes, (long)s.style,
+    (long)s.minPixels, (long)s.maxPixels, (long)s.returnToStart, (long)s.speed
+  };
+  for (unsigned int i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+    Serial1.print('_');
+    if (i == 1)
+      Serial1.print(jiggler);
+    else
+      Serial1.print(fields[i]);
+  }
 }
 
 void setServerState(ServerState state){

@@ -39,11 +39,15 @@
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <TextBlock Grid.Row="0" Grid.Column="0">Source:</TextBlock>
             <TextBlock x:Name="txtSourceStatus" Grid.Row="0" Grid.Column="1" Margin="7,0,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"/>
             <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,4,0,0">Destination:</TextBlock>
             <TextBlock x:Name="txtDestinationStatus" Grid.Row="1" Grid.Column="1" Margin="7,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"/>
+            <!-- Only while the Fluffy Box is answering and reports it. -->
+            <TextBlock x:Name="lblJigglerStatus" Grid.Row="2" Grid.Column="0" Margin="0,4,0,0" Visibility="Collapsed">Jiggler:</TextBlock>
+            <TextBlock x:Name="txtJigglerStatus" Grid.Row="2" Grid.Column="1" Margin="7,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330" Visibility="Collapsed"/>
           </Grid>
         </StackPanel>
         <StackPanel x:Name="pnlBaudRate" Orientation="Horizontal" Margin="0,7,0,0">

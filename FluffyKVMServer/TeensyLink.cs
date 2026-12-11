@@ -48,6 +48,7 @@ namespace FluffyKVMServer
     private DateTime _waitingSince = DateTime.UtcNow;
     private DateTime? _lastReplyAt;
     private DestinationStatus _lastReportedState = DestinationStatus.Unknown;
+    private JigglerStatus _lastJigglerStatus;
     private bool _ignoreReplies;
     private string _lastRaised;
 
@@ -91,6 +92,23 @@ namespace FluffyKVMServer
           if (now - _waitingSince < NoReplyAfter)
             return DestinationStatus.Unknown;
           return DestinationStatus.NoReply;
+        }
+      }
+    }
+
+    public JigglerStatus JigglerStatus
+    {
+      get
+      {
+        if (!IsOpen)
+          return null;
+
+        lock (_statusLock)
+        {
+          // Only while it's answering: an old report would be wrong as soon as anything changed.
+          if (_lastReplyAt.HasValue && DateTime.UtcNow - _lastReplyAt.Value < NoReplyAfter)
+            return _lastJigglerStatus;
+          return null;
         }
       }
     }
@@ -341,6 +359,7 @@ namespace FluffyKVMServer
     private void ForgetRepliesLocked()
     {
       _lastReplyAt = null;
+      _lastJigglerStatus = null;
       _waitingSince = DateTime.UtcNow;
       _received.Clear();
     }
@@ -367,7 +386,7 @@ namespace FluffyKVMServer
             HandleLineLocked(_received.ToString().TrimEnd('\r'));
             _received.Clear();
           }
-          else if (_received.Length < 64)
+          else if (_received.Length < 128) // replies carry the jiggler status: around 60 characters
           {
             _received.Append(c);
           }
@@ -379,12 +398,17 @@ namespace FluffyKVMServer
 
     private void HandleLineLocked(string line)
     {
-      // "8_<n>_<server state>_<state>": R = ready, S = target asleep (USB suspended), U = not set up by any PC.
-      if (_ignoreReplies || !line.StartsWith(HeartbeatPrefix) || line.LastIndexOf('_') != line.Length - 2)
+      // "8_<n>_<server state>_<state>_<jiggler status...>": R = ready, S = target asleep (USB suspended),
+      // U = not set up by any PC. The jiggler status (see JigglerStatus) is missing from older firmware.
+      if (_ignoreReplies || !line.StartsWith(HeartbeatPrefix))
+        return;
+
+      var parts = line.Split('_');
+      if (parts.Length < 4 || parts[3].Length != 1)
         return;
 
       DestinationStatus state;
-      switch (line[line.Length - 1])
+      switch (parts[3][0])
       {
         case 'R': state = DestinationStatus.Ready; break;
         case 'S': state = DestinationStatus.TargetAsleep; break;
@@ -400,6 +424,7 @@ namespace FluffyKVMServer
 
       _lastReplyAt = now;
       _lastReportedState = state;
+      _lastJigglerStatus = JigglerStatus.Parse(parts, 4);
     }
 
     private void RaiseIfChanged()
@@ -407,7 +432,9 @@ namespace FluffyKVMServer
       if (_disposed)
         return;
 
-      var current = $"{IsOpen}|{PortError}|{Status}";
+      // Not the jiggler's countdowns, which change every second; the Debug window polls for those.
+      var jiggler = JigglerStatus;
+      var current = $"{IsOpen}|{PortError}|{Status}|{jiggler?.SwitchOn}|{jiggler?.State}";
       lock (_statusLock)
       {
         if (current == _lastRaised)

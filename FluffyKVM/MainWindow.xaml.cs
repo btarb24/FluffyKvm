@@ -235,6 +235,25 @@ namespace FluffyKVM
             SetStatus(txtDestinationStatus, Brushes.DimGray, "Checking the Teensy...");
             break;
         }
+
+      ShowJigglerStatus();
+    }
+
+    private void ShowJigglerStatus()
+    {
+      var jiggler = _teensyLink?.JigglerStatus;
+      var visibility = jiggler == null ? Visibility.Collapsed : Visibility.Visible;
+      lblJigglerStatus.Visibility = txtJigglerStatus.Visibility = visibility;
+      if (jiggler == null)
+        return;
+
+      if (!jiggler.SwitchOn)
+        SetStatus(txtJigglerStatus, Brushes.DimGray, "Off (switch on the Fluffy Box)");
+      else if (jiggler.State == JigglerState.GaveUp)
+        SetStatus(txtJigglerStatus, Brushes.DarkGoldenrod,
+          $"On, but stopped after {jiggler.Settings.GiveUpMinutes} min without input. Any input restarts it.");
+      else
+        SetStatus(txtJigglerStatus, Brushes.Green, "On");
     }
 
     // Why Teensy mode can't connect, or null if it can.

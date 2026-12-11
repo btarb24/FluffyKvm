@@ -1,14 +1,49 @@
 <Window x:Class="FluffyKVM.DebugWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Debug" Width="420" Height="380" MinWidth="300" MinHeight="150">
+        Title="Debug" Width="440" Height="560" MinWidth="300" MinHeight="150">
   <DockPanel Margin="10" LastChildFill="True">
     <!-- Server only: the jiggler is on the Fluffy Box. -->
-    <StackPanel x:Name="pnlJiggle" Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
-      <Button x:Name="btnJiggleNow" Padding="10,2" Click="BtnJiggleNow_Click"
-              ToolTip="One jiggle with the current settings, even if the jiggler is switched off.">Jiggle Now</Button>
-      <TextBlock x:Name="lblJiggleResult" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="DimGray" TextWrapping="Wrap" MaxWidth="280"/>
-    </StackPanel>
+    <GroupBox x:Name="pnlJiggle" Header="Jiggler (as the Fluffy Box reports it)" DockPanel.Dock="Top" Margin="0,0,0,10" Padding="6,4,6,6" Visibility="Collapsed">
+      <StackPanel>
+        <TextBlock x:Name="txtJigglerUnavailable" Foreground="DimGray" TextWrapping="Wrap"
+                   Text="No report: the Fluffy Box isn't answering, or its firmware is older than the server."/>
+        <Grid x:Name="grdJiggler">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <TextBlock Grid.Row="0">Switch:</TextBlock>
+          <TextBlock x:Name="txtJigSwitch" Grid.Row="0" Grid.Column="1" Margin="7,0,0,0" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="1" Margin="0,2,0,0">State:</TextBlock>
+          <TextBlock x:Name="txtJigState" Grid.Row="1" Grid.Column="1" Margin="7,2,0,0" TextWrapping="Wrap"/>
+          <TextBlock Grid.Row="2" Margin="0,2,0,0">Next jiggle:</TextBlock>
+          <TextBlock x:Name="txtJigNext" Grid.Row="2" Grid.Column="1" Margin="7,2,0,0"/>
+          <TextBlock Grid.Row="3" Margin="0,2,0,0">Gives up:</TextBlock>
+          <TextBlock x:Name="txtJigGiveUp" Grid.Row="3" Grid.Column="1" Margin="7,2,0,0"/>
+          <TextBlock Grid.Row="4" Margin="0,2,0,0">Last jiggle:</TextBlock>
+          <TextBlock x:Name="txtJigLast" Grid.Row="4" Grid.Column="1" Margin="7,2,0,0"/>
+          <TextBlock Grid.Row="5" Margin="0,2,0,0">Using:</TextBlock>
+          <TextBlock x:Name="txtJigSettings" Grid.Row="5" Grid.Column="1" Margin="7,2,0,0" TextWrapping="Wrap"/>
+          <TextBlock x:Name="txtJigMismatch" Grid.Row="6" Grid.Column="1" Margin="7,2,0,0" TextWrapping="Wrap" Foreground="DarkGoldenrod"
+                     Text="Differs from Settings; it should catch up within a second or two while it's answering."/>
+        </Grid>
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+          <Button x:Name="btnJiggleNow" Padding="10,2" Click="BtnJiggleNow_Click"
+                  ToolTip="One jiggle with the current settings, even if the jiggler is switched off.">Jiggle Now</Button>
+          <TextBlock x:Name="lblJiggleResult" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="DimGray" TextWrapping="Wrap" MaxWidth="260"/>
+        </StackPanel>
+      </StackPanel>
+    </GroupBox>
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Top">
       <CheckBox x:Name="chkShowKbMessages" Checked="ChkShowMessages_Changed" Unchecked="ChkShowMessages_Changed">Show KB</CheckBox>
       <CheckBox x:Name="chkShowMouseMessages" Margin="20,0,0,0" Checked="ChkShowMessages_Changed" Unchecked="ChkShowMessages_Changed">Show Mouse</CheckBox>

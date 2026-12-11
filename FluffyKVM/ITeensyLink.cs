@@ -11,6 +11,12 @@ namespace FluffyKVM
     /// <summary>What the Teensy last said about itself. For display only.</summary>
     DestinationStatus Status { get; }
 
+    /// <summary>
+    /// What the Teensy last said about its jiggler; null while it isn't answering (or its firmware doesn't report it).
+    /// Updated about once a second. StatusChanged is raised when the switch or state changes, not for the countdowns.
+    /// </summary>
+    JigglerStatus JigglerStatus { get; }
+
     /// <summary>True while the FT232RL's port is open.</summary>
     bool IsOpen { get; }
 

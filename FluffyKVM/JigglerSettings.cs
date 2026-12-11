@@ -107,6 +107,24 @@ namespace FluffyKVM
       return null;
     }
 
+    /// <summary>One line for the Debug window, e.g. "Every 5–7 s, off after 60 min; Glide 20–50 px, Fast, returns".</summary>
+    public string Describe()
+    {
+      string movement;
+      switch (Style)
+      {
+        case JiggleStyle.Glide: movement = $"Glide {MinPixels}–{MaxPixels} px, {Speed}"; break;
+        case JiggleStyle.Jump: movement = $"Jump {MinPixels}–{MaxPixels} px"; break;
+        case JiggleStyle.KeyPress: movement = "Key press (F15)"; break;
+        case JiggleStyle.FullSimulation: movement = $"Full simulation, {Speed}"; break;
+        default: movement = $"Unknown movement {(int)Style}"; break;
+      }
+      if (Style != JiggleStyle.KeyPress)
+        movement += ReturnToStart ? ", returns" : ", doesn't return";
+
+      return $"Every {MinGapSeconds}–{MaxGapSeconds} s, off after {GiveUpMinutes} min; {movement}";
+    }
+
     public string ToMessage() =>
       $"{(int)MessageType.JigglerSettings}_{MinGapSeconds}_{MaxGapSeconds}_{GiveUpMinutes}" +
       $"_{(int)Style}_{MinPixels}_{MaxPixels}_{(ReturnToStart ? 1 : 0)}_{(int)Speed}";

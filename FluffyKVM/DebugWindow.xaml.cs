@@ -1,4 +1,7 @@
+using System;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace FluffyKVM
 {
@@ -22,7 +25,15 @@ namespace FluffyKVM
 
       _teensyLink = teensyLink;
       if (_teensyLink != null)
+      {
         pnlJiggle.Visibility = Visibility.Visible;
+        ShowJigglerStatus();
+        // The report arrives once a second; check twice as often so the countdowns don't lag by most of a second.
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        timer.Tick += (s, e) => ShowJigglerStatus();
+        timer.Start();
+        Closed += (s, e) => timer.Stop();
+      }
 
       chkShowKbMessages.IsChecked = Properties.Settings.Default.showKeyboardMessages;
       chkShowMouseMessages.IsChecked = Properties.Settings.Default.showMouseMessages;
@@ -108,6 +119,58 @@ namespace FluffyKVM
       }
 
       return $"{action} {args.Message.Substring(2)}";
+    }
+
+    private void ShowJigglerStatus()
+    {
+      var jiggler = _teensyLink.JigglerStatus;
+      txtJigglerUnavailable.Visibility = jiggler == null ? Visibility.Visible : Visibility.Collapsed;
+      grdJiggler.Visibility = jiggler == null ? Visibility.Collapsed : Visibility.Visible;
+      if (jiggler == null)
+        return;
+
+      txtJigSwitch.Text = jiggler.SwitchOn ? "On" : "Off";
+      txtJigSwitch.Foreground = jiggler.SwitchOn ? Brushes.Green : Brushes.DimGray;
+
+      switch (jiggler.State)
+      {
+        case JigglerState.Off:
+          txtJigState.Text = "Off: won't jiggle until the switch is turned on (Jiggle Now still works)";
+          break;
+        case JigglerState.Waiting:
+          txtJigState.Text = "Waiting for a gap without input";
+          break;
+        case JigglerState.Jiggling:
+          txtJigState.Text = "Jiggling now";
+          break;
+        case JigglerState.GaveUp:
+          txtJigState.Text = "Gave up after the give-up time without input; any input restarts it";
+          break;
+      }
+
+      txtJigNext.Text = jiggler.State == JigglerState.Waiting
+        ? $"in {FormatDuration(jiggler.SecondsToNextJiggle)} (input restarts the wait)"
+        : "–";
+      txtJigGiveUp.Text = jiggler.State == JigglerState.Waiting || jiggler.State == JigglerState.Jiggling
+        ? $"in {FormatDuration(jiggler.SecondsToGiveUp)} without input"
+        : "–";
+      txtJigLast.Text = jiggler.SecondsSinceLastJiggle.HasValue
+        ? $"{FormatDuration(jiggler.SecondsSinceLastJiggle.Value)} ago; {jiggler.JiggleCount:N0} since the Fluffy Box powered up"
+        : "None since the Fluffy Box powered up";
+
+      txtJigSettings.Text = jiggler.Settings.Describe();
+      txtJigMismatch.Visibility = jiggler.Settings.ToMessage() == JigglerSettings.Load().ToMessage()
+        ? Visibility.Collapsed
+        : Visibility.Visible;
+    }
+
+    private static string FormatDuration(int seconds)
+    {
+      if (seconds < 60)
+        return $"{seconds} s";
+      if (seconds < 3600)
+        return $"{seconds / 60} min {seconds % 60} s";
+      return $"{seconds / 3600} h {seconds / 60 % 60} min";
     }
 
     private void BtnJiggleNow_Click(object sender, RoutedEventArgs e)
