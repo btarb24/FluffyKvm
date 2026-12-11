@@ -74,8 +74,8 @@ const JigglerSettings DEFAULT_JIGGLER_SETTINGS = {
 // along a curve with a hand's slow-fast-slow speed and a little wobble, sometimes overshooting and correcting,
 // with pauses of varying length between them. It lasts several seconds, so loop() runs it a step at a time
 // rather than waiting on it: serial input keeps flowing, and real input stops it at once.
-// Positions are relative to where the pointer was when it started. The target PC's pointer acceleration and
-// screen edges change how far it really goes, so returning to the start is only approximate.
+// Positions are relative to where the pointer was when it started. It doesn't return there afterwards (the
+// Return to start setting doesn't apply): a person leaves the pointer wherever they last used it.
 struct SimMove {
   float startX, startY;
   float ctrlX, ctrlY; // Bezier control point, off to one side of the straight line: bends the path
@@ -86,7 +86,6 @@ SimMove _simMove;
 bool _simActive;
 bool _simMoving;          // false while pausing between moves
 bool _simFromJiggleNow;   // keeps going with the switch off
-bool _simReturning;       // the final move back to the start
 bool _simCorrecting;      // a short move to fix an overshoot is next
 int _simMovesLeft;
 long _simX, _simY;        // where the pointer has been sent so far
@@ -424,7 +423,6 @@ void jiggle(){
 void startSimulation() {
   Serial.println("full simulation");
   _simActive = true;
-  _simReturning = false;
   _simCorrecting = false;
   _simX = _simY = 0;
   _simMovesLeft = random(3, 8); // 3 to 7 moves
@@ -457,9 +455,7 @@ void simulationTick() {
     return;
 
   // That move is done. What comes next, and after what pause?
-  if (_simReturning) {
-    finishSimulation();
-  } else if (_simCorrecting) {
+  if (_simCorrecting) {
     // Fixing an overshoot happens quickly, as a hand does.
     pauseSimulation(random(40, 140));
   } else if (--_simMovesLeft > 0) {
@@ -471,10 +467,8 @@ void simulationTick() {
       pauseSimulation(random(300, 1500));
     else
       pauseSimulation(random(1500, 3500));
-  } else if (_jigglerSettings.returnToStart) {
-    _simReturning = true;
-    pauseSimulation(random(200, 1000));
   } else {
+    // It doesn't go back to where it started: a person leaves the pointer wherever they last used it.
     finishSimulation();
   }
 }
@@ -485,11 +479,6 @@ void pauseSimulation(unsigned long ms) {
 }
 
 void beginNextSimMove() {
-  if (_simReturning) {
-    beginSimMove(0, 0);
-    return;
-  }
-
   if (_simCorrecting) {
     _simCorrecting = false;
     beginSimMove(_simCorrectX, _simCorrectY);
@@ -545,6 +534,9 @@ void beginSimMove(long toX, long toY) {
   m.ctrlX = m.startX + dx * along + nx * bend;
   m.ctrlY = m.startY + dy * along + ny * bend;
 
+  // With Mixed, each move gets its own speed, as a person's moves vary.
+  if (_jigglerSettings.speed == SPEED_MIXED)
+    _jiggleSpeed = random(SPEED_SLOW, SPEED_FAST + 1);
   float durationMs = (150 + distance * simMsPerPixel()) * random(80, 121) / 100.0f;
   m.steps = max(1, (int)(durationMs / SIM_STEP_MS));
   m.step = 0;

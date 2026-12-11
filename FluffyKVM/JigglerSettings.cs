@@ -11,7 +11,8 @@ namespace FluffyKVM
     KeyPress = 2,
     /// <summary>
     /// Acts like a person using the mouse: several long, curved moves to other parts of the screen, with
-    /// pauses of varying length between them. Ignores the pixel distances.
+    /// pauses of varying length between them. Ignores the pixel distances and ReturnToStart; with Mixed speed,
+    /// each move picks its own.
     /// </summary>
     FullSimulation = 3
   }
@@ -22,7 +23,7 @@ namespace FluffyKVM
     Slow = 0,
     Normal = 1,
     Fast = 2,
-    /// <summary>Slow, Normal or Fast, picked at random for each jiggle.</summary>
+    /// <summary>Slow, Normal or Fast, picked at random for each jiggle (each move, in a full simulation).</summary>
     Mixed = 3
   }
 
@@ -83,7 +84,7 @@ namespace FluffyKVM
     /// <summary>Longest random distance moved, in pixels. Only used for Glide and Jump.</summary>
     public int MaxPixels { get; }
 
-    /// <summary>Move back afterwards, so the pointer doesn't drift. Not used for KeyPress.</summary>
+    /// <summary>Move back afterwards, so the pointer doesn't drift. Only used for Glide and Jump.</summary>
     public bool ReturnToStart { get; }
 
     /// <summary>Only used for Glide and FullSimulation.</summary>
@@ -121,7 +122,7 @@ namespace FluffyKVM
         case JiggleStyle.FullSimulation: movement = $"Full simulation, {Speed}"; break;
         default: movement = $"Unknown movement {(int)Style}"; break;
       }
-      if (Style != JiggleStyle.KeyPress)
+      if (Style == JiggleStyle.Glide || Style == JiggleStyle.Jump)
         movement += ReturnToStart ? ", returns" : ", doesn't return";
 
       return $"Every {MinGapSeconds}–{MaxGapSeconds} s, off after {GiveUpMinutes} min; {movement}";

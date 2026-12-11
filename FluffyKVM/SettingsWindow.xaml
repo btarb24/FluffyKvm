@@ -3,12 +3,22 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Settings" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources>
+    <!-- TextBlocks don't grey out on their own when disabled (e.g. labels inside a disabled panel or checkbox). -->
+    <Style TargetType="TextBlock">
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
   <StackPanel Margin="10">
     <TextBlock FontWeight="Bold">Connection</TextBlock>
     <CheckBox x:Name="chkAutoConnect" Margin="10,6,0,0" Checked="ChkAutoConnect_Changed" Unchecked="ChkAutoConnect_Changed">
       Connect automatically when the Fluffy Box is detected
     </CheckBox>
-    <CheckBox x:Name="chkAutoConnectSending" Margin="30,4,0,0">Enter send mode after auto connecting</CheckBox>
+    <CheckBox x:Name="chkAutoConnectSending" Margin="30,4,0,0"><TextBlock>Enter send mode after auto connecting</TextBlock></CheckBox>
     <TextBlock Margin="30,2,0,0" TextWrapping="Wrap" MaxWidth="320" Foreground="DimGray">
       Otherwise it connects paused; press Right Ctrl to start sending.
     </TextBlock>
@@ -42,14 +52,14 @@
             <ComboBoxItem ToolTip="Moves the pointer one pixel at a time.">Glide</ComboBoxItem>
             <ComboBoxItem ToolTip="Moves the pointer the whole distance at once.">Jump</ComboBoxItem>
             <ComboBoxItem ToolTip="Taps F15, a key that does nothing but still counts as input. The pointer doesn't move.">Key press (F15)</ComboBoxItem>
-            <ComboBoxItem ToolTip="Acts like a person: several long, curved moves to other parts of the screen, with pauses of varying length between them. Takes a few seconds; stops as soon as you use the mouse or keyboard.">Full simulation</ComboBoxItem>
+            <ComboBoxItem ToolTip="Acts like a person: several long, curved moves to other parts of the screen, with pauses of varying length between them, leaving the pointer at the last spot. Takes a few seconds; stops as soon as you use the mouse or keyboard.">Full simulation</ComboBoxItem>
           </ComboBox>
           <TextBlock x:Name="lblSpeed" Margin="12,0,0,0" VerticalAlignment="Center">Speed:</TextBlock>
           <ComboBox x:Name="cmbSpeed" Width="80" Margin="5,0,0,0">
             <ComboBoxItem>Slow</ComboBoxItem>
             <ComboBoxItem>Normal</ComboBoxItem>
             <ComboBoxItem>Fast</ComboBoxItem>
-            <ComboBoxItem ToolTip="Slow, Normal or Fast, picked at random for each jiggle.">Mixed</ComboBoxItem>
+            <ComboBoxItem ToolTip="Slow, Normal or Fast, picked at random for each jiggle (each move, in a full simulation).">Mixed</ComboBoxItem>
           </ComboBox>
         </StackPanel>
         <StackPanel x:Name="pnlDistance" Orientation="Horizontal" Margin="0,6,0,0">
@@ -61,7 +71,7 @@
         </StackPanel>
         <CheckBox x:Name="chkReturnToStart" Margin="0,6,0,0"
                   ToolTip="Moves back the same way afterwards, so the pointer doesn't drift across the screen.">
-          Return to where it started
+          <TextBlock>Return to where it started</TextBlock>
         </CheckBox>
       </StackPanel>
     </GroupBox>
