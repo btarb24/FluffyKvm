@@ -25,5 +25,11 @@ namespace FluffyKVM
 
     /// <summary>The Teensy's replies are ignored while it's plugged into this PC, where they mean nothing.</summary>
     void SetTeensyOnThisPc(bool onThisPc);
+
+    /// <summary>
+    /// Sends the jiggler settings to the Teensy within a second, and again whenever the Teensy starts answering
+    /// (e.g. the target PC powered it up), so it always ends up with the latest.
+    /// </summary>
+    void SetJigglerSettings(JigglerSettings settings);
   }
 }

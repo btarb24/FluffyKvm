@@ -51,6 +51,11 @@ namespace FluffyKVMServer
     private bool _ignoreReplies;
     private string _lastRaised;
 
+    // Sent with the next heartbeat when set (1): after a change, and whenever the Teensy starts answering,
+    // since it may have been unpowered when they were last sent.
+    private volatile JigglerSettings _jigglerSettings;
+    private int _jigglerSettingsPending;
+
     private int _heartbeatCount;
     private volatile bool _disposed;
     private volatile bool _connected;
@@ -131,6 +136,12 @@ namespace FluffyKVMServer
       UpdateRedLed();
     }
 
+    public void SetJigglerSettings(JigglerSettings settings)
+    {
+      _jigglerSettings = settings;
+      Interlocked.Exchange(ref _jigglerSettingsPending, 1);
+    }
+
     /// <summary>Set before sending the matching StateChange; the next heartbeat repeats it.</summary>
     public void SetServerState(ServerState state)
     {
@@ -197,6 +208,7 @@ namespace FluffyKVMServer
         try
         {
           Write(() => HeartbeatPrefix + Interlocked.Increment(ref _heartbeatCount) + "_" + StateCode(_serverState));
+          SendJigglerSettingsIfPending();
         }
         catch (IOException)
         {
@@ -207,6 +219,24 @@ namespace FluffyKVMServer
       // Also notices when replies have stopped.
       RaiseIfChanged();
       UpdateRedLed();
+    }
+
+    private void SendJigglerSettingsIfPending()
+    {
+      var settings = _jigglerSettings;
+      if (settings == null || Interlocked.Exchange(ref _jigglerSettingsPending, 0) == 0)
+        return;
+
+      try
+      {
+        Write(settings.ToMessage);
+      }
+      catch (IOException)
+      {
+        // Try again once the port is back.
+        Interlocked.Exchange(ref _jigglerSettingsPending, 1);
+        throw;
+      }
     }
 
     private static char StateCode(ServerState state)
@@ -342,7 +372,13 @@ namespace FluffyKVMServer
         default: return;
       }
 
-      _lastReplyAt = DateTime.UtcNow;
+      var now = DateTime.UtcNow;
+      // The Teensy has just started answering (powered up, restarted, or the port reopened): it may have missed
+      // the jiggler settings, so send them again.
+      if (!_lastReplyAt.HasValue || now - _lastReplyAt.Value >= NoReplyAfter)
+        Interlocked.Exchange(ref _jigglerSettingsPending, 1);
+
+      _lastReplyAt = now;
       _lastReportedState = state;
     }
 

@@ -26,5 +26,14 @@
     <Setting Name="baudRate" Type="System.String" Scope="User">
       <Value Profile="(Default)">5000000</Value>
     </Setting>
+    <Setting Name="jiggleMinGapSeconds" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">90</Value>
+    </Setting>
+    <Setting Name="jiggleMaxGapSeconds" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">270</Value>
+    </Setting>
+    <Setting Name="jiggleGiveUpMinutes" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">60</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

@@ -54,6 +54,10 @@
   <ItemGroup>
     <Compile Include="DestinationStatus.cs" />
     <Compile Include="IManager.cs" />
+    <Compile Include="JigglerSettings.cs" />
+    <Compile Include="SettingsWindow.xaml.cs">
+      <DependentUpon>SettingsWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="IServerManager.cs" />
     <Compile Include="ITeensyLink.cs" />
     <Compile Include="LinkState.cs" />
@@ -79,6 +83,10 @@
   </ItemGroup>
   <ItemGroup>
     <Page Include="MainWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="SettingsWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

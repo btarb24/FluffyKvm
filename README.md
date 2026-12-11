@@ -105,7 +105,7 @@ While connected:
 | 3   | Green LED  | Connected and sending |
 | 4   | Yellow LED | Connected and paused (Right Ctrl) |
 | 5   | Switch     | To GND enables the jiggler (internal pull-up) |
-| 6   | Blue ring LED on the switch | Off: jiggler disabled<br>Steady: jiggler enabled (blinks twice after each jiggle)<br>Flashing: enabled but gave up after 1 hour without input |
+| 6   | Blue ring LED on the switch | Off: jiggler disabled<br>Steady: jiggler enabled (blinks twice after each jiggle)<br>Flashing: enabled but gave up after the give-up time (1 hour by default) without input |
 
 Exactly one of red, yellow and green is lit at a time. The server sends its state whenever it changes and repeats it in every heartbeat, so the LEDs catch up within a second if the Teensy restarts or misses a message. If the server goes quiet for 3 seconds, the Teensy switches to red.
 
@@ -142,7 +142,9 @@ Teensy GND ───────────────────────
 
 No firmware change is needed; pin 6 is still driven high for on.
 
-The jiggler keeps the target awake through short breaks so it doesn't lock. When there's been no real input, it moves the pointer a few pixels and back at random gaps of 1.5–4.5 minutes. After an hour without real input it stops, so the target still locks if you've actually left. The hour restarts with any real input or when the switch is turned on. It runs on the Teensy alone, whether or not the server is running. Timings are constants at the top of `TeensyKVM.ino`.
+The jiggler keeps the target awake through short breaks so it doesn't lock. When there's been no real input, it moves the pointer a few pixels and back at random gaps of 1.5–4.5 minutes. After an hour without real input it stops, so the target still locks if you've actually left. The hour restarts with any real input or when the switch is turned on. It runs on the Teensy alone, whether or not the server is running.
+
+To change how often it jiggles and how long until it deactivates, click the **Settings** link in the top right of the server window. The server sends them to the Teensy within a second, and again whenever the Teensy starts answering (e.g. the target PC powers on). The Teensy saves them in its EEPROM, so they stay after a restart and apply without the server running. The defaults are at the top of `TeensyKVM.ino`.
 
 ## Troubleshooting
 

@@ -118,5 +118,41 @@ namespace FluffyKVM.Properties {
                 this["baudRate"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("90")]
+        public int jiggleMinGapSeconds {
+            get {
+                return ((int)(this["jiggleMinGapSeconds"]));
+            }
+            set {
+                this["jiggleMinGapSeconds"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("270")]
+        public int jiggleMaxGapSeconds {
+            get {
+                return ((int)(this["jiggleMaxGapSeconds"]));
+            }
+            set {
+                this["jiggleMaxGapSeconds"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("60")]
+        public int jiggleGiveUpMinutes {
+            get {
+                return ((int)(this["jiggleGiveUpMinutes"]));
+            }
+            set {
+                this["jiggleGiveUpMinutes"] = value;
+            }
+        }
     }
 }

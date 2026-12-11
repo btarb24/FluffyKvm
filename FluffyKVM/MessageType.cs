@@ -12,6 +12,7 @@
     LockKeySync = 6,
     StateChange = 7,
     Heartbeat = 8, // Teensy only: "server still here", sent every second; no reply
-    MouseHWheel = 9 // horizontal scroll; delta in 120ths of a notch, positive = right
+    MouseHWheel = 9, // horizontal scroll; delta in 120ths of a notch, positive = right
+    JigglerSettings = 10 // Teensy only: "10_<min gap s>_<max gap s>_<give-up min>"; not input, no reply
   }
 }

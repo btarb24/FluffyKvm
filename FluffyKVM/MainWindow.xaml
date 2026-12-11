@@ -5,7 +5,11 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         SizeToContent="WidthAndHeight">
-  <DockPanel Margin ="10" LastChildFill="True">
+  <DockPanel Margin ="10,0,10,10" LastChildFill="True">
+    <!-- Server only: the settings are for the Fluffy Box. Outside pnlSetup, which is disabled while connected. -->
+    <TextBlock x:Name="lnkSettings" DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="0,0,0,8" Visibility="Collapsed">
+      <Hyperlink Click="LnkSettings_Click">Settings</Hyperlink>
+    </TextBlock>
     <StackPanel x:Name="pnlSetup" DockPanel.Dock="Top">
       <StackPanel Orientation="Horizontal">
         <RadioButton x:Name="radTeensy" IsChecked="True" Margin="0,0,10,0" Checked="RadProtocol_Checked">Teensy</RadioButton>

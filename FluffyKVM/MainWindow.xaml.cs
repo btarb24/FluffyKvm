@@ -45,7 +45,11 @@ namespace FluffyKVM
 
       _teensyLink = teensyLink;
       if (_teensyLink != null)
+      {
         _teensyLink.StatusChanged += TeensyLink_StatusChanged;
+        _teensyLink.SetJigglerSettings(JigglerSettings.Load());
+        lnkSettings.Visibility = Visibility.Visible;
+      }
 
       Title = launchMode == LaunchMode.Server ? "Fluffy KVM Server" : "Fluffy KVM Client";
 
@@ -619,6 +623,13 @@ namespace FluffyKVM
     {
       Stop();
       UpdateHardwareStatus();
+    }
+
+    private void LnkSettings_Click(object sender, RoutedEventArgs e)
+    {
+      var window = new SettingsWindow(JigglerSettings.Load()) { Owner = this };
+      if (window.ShowDialog() == true)
+        _teensyLink?.SetJigglerSettings(window.JigglerSettings);
     }
 
     private TransportProtocol GetProtocol()

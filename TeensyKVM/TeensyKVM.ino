@@ -1,6 +1,7 @@
 #include <USBHost_t36.h>
 #include <Keyboard.h>
 #include <Mouse.h>
+#include <EEPROM.h>
 
 USBHost myusb;
 USBSerial serialHost(myusb);  // Prolific USB-Serial adapter
@@ -16,14 +17,22 @@ ServerState _serverState;
 boolean _jigglerEnabled;
 // Jiggler: keeps the target awake through short breaks (bathroom, lunch) without locking.
 // Each gap between jiggles is random, so there's no fixed rhythm, and each jiggle moves the pointer a few
-// pixels and back so it doesn't drift. After an hour with no real input it stops, so the target still
-// locks normally if you've actually left.
+// pixels and back so it doesn't drift. After the give-up time (an hour by default) with no real input it
+// stops, so the target still locks normally if you've actually left.
 volatile unsigned long _lastInput;
 volatile unsigned long _lastJiggle;
 unsigned long _nextJiggleDelay;
-const unsigned long _jiggleMinDelay = 90UL * 1000UL;        // 1.5 minutes
-const unsigned long _jiggleMaxDelay = 270UL * 1000UL;       // 4.5 minutes (Teams goes Away at ~5)
-const unsigned long _jiggleGiveUpAfter = 60UL * 60UL * 1000UL; // 1 hour without real input
+// Set from the server's Settings window and kept in EEPROM, so they apply without the server running.
+// These are the defaults until the server sends something else.
+const unsigned long DEFAULT_JIGGLE_MIN_GAP_S = 90;     // 1.5 minutes
+const unsigned long DEFAULT_JIGGLE_MAX_GAP_S = 270;    // 4.5 minutes (Teams goes Away at ~5)
+const unsigned long DEFAULT_JIGGLE_GIVE_UP_MIN = 60;   // 1 hour without real input
+// Anything outside these is ignored. Must match JigglerSettings.cs.
+const unsigned long JIGGLE_GAP_S_MIN = 5, JIGGLE_GAP_S_MAX = 3600;
+const unsigned long JIGGLE_GIVE_UP_MIN_MIN = 1, JIGGLE_GIVE_UP_MIN_MAX = 1440;
+unsigned long _jiggleMinDelay;
+unsigned long _jiggleMaxDelay;
+unsigned long _jiggleGiveUpAfter;
 unsigned long _lastMessage;
 // The server sends a heartbeat every second while running. If it goes quiet (unplugged, crashed), stop acting on
 // stale state: release anything held so no key or button stays stuck down on the target.
@@ -55,7 +64,8 @@ void setup() {
   pinMode(YELLOW_LED_PIN, OUTPUT); //yellow
   pinMode(BLUE_LED_PIN, OUTPUT); //blue
   pinMode(SWITCH_PIN, INPUT_PULLUP); //switch
-  
+
+  loadJigglerSettings();
   scheduleNextJiggle();
   attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), evaluateJigglerSwitch, CHANGE);
 
@@ -74,10 +84,12 @@ void loop() {
     if (c == '\n') {
       _lastMessage = now;
 
-      // Heartbeats aren't input: they prove the server is still there and say what it's doing, but they
-      // don't postpone the jiggler.
+      // Heartbeats and settings aren't input: they prove the server is still there and say what it's doing,
+      // but they don't postpone the jiggler.
       if (_inputBuffer.startsWith("8_")) {
         handleHeartbeat(_inputBuffer);
+      } else if (_inputBuffer.startsWith("10_")) {
+        handleJigglerSettings(_inputBuffer);
       } else {
         digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
         processMessage(_inputBuffer);
@@ -108,8 +120,8 @@ void loop() {
   digitalWrite(LED_BUILTIN, LOW);
 }
 
-// Blue LED: off = jiggler disabled, steady = jiggling as needed, flashing = enabled but gave up after an
-// hour without real input (the target will lock). Real input or turning the switch on again restarts it.
+// Blue LED: off = jiggler disabled, steady = jiggling as needed, flashing = enabled but gave up after the
+// give-up time without real input (the target will lock). Real input or turning the switch on again restarts it.
 const unsigned long _jiggleGaveUpFlashMs = 500;
 
 void updateJiggleLed(){
@@ -133,8 +145,68 @@ void scheduleNextJiggle(){
   _nextJiggleDelay = random(_jiggleMinDelay, _jiggleMaxDelay + 1);
 }
 
+// Jiggler settings as stored in EEPROM. The marker tells a saved copy from a blank or reused EEPROM.
+const uint32_t JIGGLER_SETTINGS_MARKER = 0x4A494731; // "JIG1"
+const int JIGGLER_SETTINGS_ADDRESS = 0;
+struct StoredJigglerSettings {
+  uint32_t marker;
+  uint32_t minGapSeconds;
+  uint32_t maxGapSeconds;
+  uint32_t giveUpMinutes;
+};
+
+bool jigglerSettingsValid(unsigned long minGapS, unsigned long maxGapS, unsigned long giveUpMin) {
+  return minGapS >= JIGGLE_GAP_S_MIN && minGapS <= JIGGLE_GAP_S_MAX
+      && maxGapS >= JIGGLE_GAP_S_MIN && maxGapS <= JIGGLE_GAP_S_MAX
+      && maxGapS >= minGapS
+      && giveUpMin >= JIGGLE_GIVE_UP_MIN_MIN && giveUpMin <= JIGGLE_GIVE_UP_MIN_MAX;
+}
+
+void applyJigglerSettings(unsigned long minGapS, unsigned long maxGapS, unsigned long giveUpMin) {
+  _jiggleMinDelay = minGapS * 1000UL;
+  _jiggleMaxDelay = maxGapS * 1000UL;
+  _jiggleGiveUpAfter = giveUpMin * 60UL * 1000UL;
+}
+
+void loadJigglerSettings() {
+  StoredJigglerSettings stored;
+  EEPROM.get(JIGGLER_SETTINGS_ADDRESS, stored);
+  if (stored.marker == JIGGLER_SETTINGS_MARKER && jigglerSettingsValid(stored.minGapSeconds, stored.maxGapSeconds, stored.giveUpMinutes))
+    applyJigglerSettings(stored.minGapSeconds, stored.maxGapSeconds, stored.giveUpMinutes);
+  else
+    applyJigglerSettings(DEFAULT_JIGGLE_MIN_GAP_S, DEFAULT_JIGGLE_MAX_GAP_S, DEFAULT_JIGGLE_GIVE_UP_MIN);
+}
+
+// "10_<min gap seconds>_<max gap seconds>_<give-up minutes>" from the server's Settings window. The server sends
+// it whenever the Teensy starts answering, so it's only written to EEPROM when something actually changed.
+void handleJigglerSettings(const String &msg) {
+  int sep1 = msg.indexOf('_');
+  int sep2 = msg.indexOf('_', sep1 + 1);
+  int sep3 = msg.indexOf('_', sep2 + 1);
+  if (sep1 == -1 || sep2 == -1 || sep3 == -1)
+    return;
+
+  long minGapS = msg.substring(sep1 + 1, sep2).toInt();
+  long maxGapS = msg.substring(sep2 + 1, sep3).toInt();
+  long giveUpMin = msg.substring(sep3 + 1).toInt();
+  if (minGapS < 0 || maxGapS < 0 || giveUpMin < 0 || !jigglerSettingsValid(minGapS, maxGapS, giveUpMin))
+    return;
+
+  if (_jiggleMinDelay == minGapS * 1000UL && _jiggleMaxDelay == maxGapS * 1000UL && _jiggleGiveUpAfter == giveUpMin * 60UL * 1000UL)
+    return;
+
+  applyJigglerSettings(minGapS, maxGapS, giveUpMin);
+  scheduleNextJiggle();
+
+  StoredJigglerSettings stored = { JIGGLER_SETTINGS_MARKER, (uint32_t)minGapS, (uint32_t)maxGapS, (uint32_t)giveUpMin };
+  EEPROM.put(JIGGLER_SETTINGS_ADDRESS, stored);
+
+  Serial.print("jiggler settings: ");
+  Serial.println(msg);
+}
+
 void enableJiggler(){
-  // Start the hour from when the switch is flipped, not from the last input.
+  // Start the give-up time from when the switch is flipped, not from the last input.
   _lastInput = millis();
   _lastJiggle = millis();
   _jigglerEnabled = true;
