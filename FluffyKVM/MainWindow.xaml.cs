@@ -49,7 +49,7 @@ namespace FluffyKVM
 
       Title = launchMode == LaunchMode.Server ? "Fluffy KVM Server" : "Fluffy KVM Client";
 
-      _trayIcon.ShowRequested += (s, e) => ShowFromTray();
+      _trayIcon.ShowRequested += (s, e) => ShowAndActivate();
       _trayIcon.ExitRequested += (s, e) => Close();
       SetLinkState(LinkState.Disconnected);
 
@@ -383,7 +383,8 @@ namespace FluffyKVM
       Icon = Imaging.CreateBitmapSourceFromHIcon(_trayIcon.GetIcon(state).Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
     }
 
-    private void ShowFromTray()
+    // Brings the window back from the tray or minimized, e.g. when a second copy of the app is launched.
+    public void ShowAndActivate()
     {
       Show();
       if (WindowState == WindowState.Minimized)
