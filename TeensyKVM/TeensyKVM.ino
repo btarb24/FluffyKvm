@@ -38,6 +38,14 @@ unsigned long _lastMessage;
 // stale state: release anything held so no key or button stays stuck down on the target.
 const unsigned long _serverSilenceTimeout = 3000;
 
+// Serial1 (FT232RL) speed. Must match TeensyBaudRate in the server (App.xaml.cs). 1 Mbaud divides exactly on
+// both the FT232RL (which tops out at 3 Mbaud) and the Teensy, and leaves plenty of room for a fast mouse.
+const unsigned long SERIAL1_BAUD_RATE = 1000000;
+// The default 64-byte receive buffer overflows while the loop is busy (a jiggle takes about half a second).
+uint8_t _serial1ReadBuffer[4096];
+// Longest line kept; anything longer is noise (e.g. bytes at the wrong speed), so it's dropped.
+const unsigned int MAX_LINE_LENGTH = 64;
+
 //ground = C - Black
 //RX1 = 0 Red
 //TX1 = 1 Brown
@@ -52,7 +60,8 @@ const uint8_t BLUE_LED_PIN = 6; // Blue ring on the jiggler switch - Jiggler sta
 
 void setup() {
   Serial.begin(115200); // Debug
-  Serial1.begin(115200); // FTDI
+  Serial1.addMemoryForRead(_serial1ReadBuffer, sizeof(_serial1ReadBuffer));
+  Serial1.begin(SERIAL1_BAUD_RATE); // FTDI
   myusb.begin();
   randomSeed(analogRead(A0) ^ micros()); // A0 is unconnected; its noise seeds the jiggle timing
   Keyboard.begin();
@@ -86,7 +95,9 @@ void loop() {
 
       // Heartbeats and settings aren't input: they prove the server is still there and say what it's doing,
       // but they don't postpone the jiggler.
-      if (_inputBuffer.startsWith("8_")) {
+      if (_inputBuffer.startsWith("?")) {
+        // An over-long line (see below): noise, not a message.
+      } else if (_inputBuffer.startsWith("8_")) {
         handleHeartbeat(_inputBuffer);
       } else if (_inputBuffer.startsWith("10_")) {
         handleJigglerSettings(_inputBuffer);
@@ -97,8 +108,11 @@ void loop() {
         _lastJiggle = now;
       }
       _inputBuffer = "";
-    } else {
+    } else if (_inputBuffer.length() < MAX_LINE_LENGTH) {
       _inputBuffer += c;
+    } else {
+      // Too long to be a real message: mark it so the whole line is thrown away at its '\n'.
+      _inputBuffer = "?";
     }
   }
 

@@ -11,7 +11,7 @@ Server PC                                                       Target PC
 FluffyKVMServer --USB--> FT232RL --TX/RX--> Teensy 4.1 --USB--> (sees a keyboard + mouse)
 ```
 
-1. FluffyKVMServer captures the server's keyboard and mouse and sends text commands to the FT232RL's COM port at 115200 baud.
+1. FluffyKVMServer captures the server's keyboard and mouse and sends text commands to the FT232RL's COM port at 1,000,000 baud.
 2. The FT232RL is wired to the Teensy's Serial1 (pins 0/1).
 3. The Teensy turns each command into USB keyboard/mouse input on the target.
 
@@ -60,7 +60,7 @@ Command-line build (the Arduino IDE bundles arduino-cli):
 
 Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
 
-1. Choose **Teensy** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 115200. The status updates on its own when you plug in or unplug the FT232RL or the Teensy.
+1. Choose **Teensy** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 1,000,000 (so it isn't shown). The status updates on its own when you plug in or unplug the FT232RL or the Teensy.
 2. Check the **Hardware** section:
 
    | Row | Status | Meaning |
@@ -150,7 +150,7 @@ To change how often it jiggles and how long until it deactivates, click the **Se
 ## Troubleshooting
 
 - **Windows shows "Unknown USB Device (Device Descriptor Request Failed)" when the FT232RL is plugged in.** Usually a charge-only USB cable. Try a known data cable, a port on the back of the PC, and the FT232RL on its own with the Teensy wires disconnected. If it still fails, the board (or a counterfeit FTDI chip) is bad.
-- **Keys appear on the target as garbage.** The baud rate doesn't match. Teensy mode always uses 115200, matching the firmware.
+- **Keys appear on the target as garbage.** The baud rate doesn't match. Teensy mode always uses 1,000,000, matching the firmware; a Teensy still on older firmware (115200) needs reflashing. To change the speed, change `TeensyBaudRate` in the server's `App.xaml.cs` and `SERIAL1_BAUD_RATE` in `TeensyKVM.ino` together (the FT232RL tops out at 3,000,000).
 - **The LEDs don't match the server's state, or the blue ring never lights.** The Teensy has old firmware. Reflash.
 - **Keys missing on the target.** The virtual-key code isn't in `vkToHid()` in `TeensyKVM.ino`.
 

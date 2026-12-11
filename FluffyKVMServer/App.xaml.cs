@@ -8,8 +8,8 @@ namespace FluffyKVMServer
 {
   public partial class App : Application
   {
-    // Firmware on the Teensy reads Serial1 at this rate (TeensyKVM.ino).
-    private const int TeensyBaudRate = 115200;
+    // Must match SERIAL1_BAUD_RATE in TeensyKVM.ino.
+    private const int TeensyBaudRate = 1000000;
 
     // Only one copy may run: a second would find the FT232RL's port already taken.
     // A second launch signals the first to show its window, then exits.

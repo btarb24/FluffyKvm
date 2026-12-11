@@ -32,13 +32,10 @@ namespace FluffyKVM
 
     // The Teensy's USB vendor ID (PJRC). Seeing it here means the Teensy is plugged into the server.
     private const string TeensyVendorId = "VID_16C0";
-    private string _usbBaudRate;
 
     // FTDI's USB vendor ID (FT232RL and friends). The FTDI driver reports it as
     // "FTDIBUS\VID_0403+PID_6001+..." and the generic driver as "USB\VID_0403&PID_6001\...".
     private const string FtdiVendorId = "VID_0403";
-    // Firmware on the Teensy reads Serial1 at this rate (TeensyKVM.ino).
-    private const string TeensyBaudRate = "115200";
 
     public event EventHandler<StartSerialEventArgs> StartSerialRequested;
     public event EventHandler<StartNetworkEventArgs> StartNetworkRequested;
@@ -285,7 +282,8 @@ namespace FluffyKVM
           }
 
           var startPaused = autoConnect && !Properties.Settings.Default.autoConnectSending;
-          var args = new StartSerialEventArgs(_teensyPort, int.Parse(TeensyBaudRate), isTeensy: true, startPaused: startPaused);
+          // No baud rate: the Teensy link's speed is fixed to match the firmware (TeensyBaudRate in the server's App).
+          var args = new StartSerialEventArgs(_teensyPort, 0, isTeensy: true, startPaused: startPaused);
 
           StartSerialRequested?.Invoke(this, args);
 
@@ -627,22 +625,8 @@ namespace FluffyKVM
       pnlSerialSetup.Visibility = isSerial ? Visibility.Visible : Visibility.Collapsed;
       pnlSerialPortRow.Visibility = isTeensy ? Visibility.Collapsed : Visibility.Visible;
       pnlHardware.Visibility = isTeensy ? Visibility.Visible : Visibility.Collapsed;
-
-      if (isTeensy)
-      {
-        if (cmbBaudRate.IsEnabled)
-          _usbBaudRate = cmbBaudRate.Text;
-
-        cmbBaudRate.Text = TeensyBaudRate;
-        cmbBaudRate.IsEnabled = false;
-      }
-      else if (!cmbBaudRate.IsEnabled)
-      {
-        if (!string.IsNullOrEmpty(_usbBaudRate))
-          cmbBaudRate.Text = _usbBaudRate;
-
-        cmbBaudRate.IsEnabled = true;
-      }
+      // Teensy mode's speed is fixed to match the firmware, so there's nothing to choose.
+      pnlBaudRate.Visibility = isTeensy ? Visibility.Collapsed : Visibility.Visible;
 
       ApplyTeensyLinkPort();
     }

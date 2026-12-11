@@ -46,7 +46,7 @@
             <TextBlock x:Name="txtDestinationStatus" Grid.Row="1" Grid.Column="1" Margin="7,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="330"/>
           </Grid>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+        <StackPanel x:Name="pnlBaudRate" Orientation="Horizontal" Margin="0,7,0,0">
           <TextBlock>Baud rate:</TextBlock>
           <ComboBox x:Name="cmbBaudRate" Width="100" Margin="7,0,0,0">
             <ComboBoxItem>110</ComboBoxItem>
