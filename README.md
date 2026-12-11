@@ -60,7 +60,7 @@ Command-line build (the Arduino IDE bundles arduino-cli):
 
 Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
 
-1. Choose **Teensy** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 1,000,000 (so it isn't shown). The status updates on its own when you plug in or unplug the FT232RL or the Teensy.
+1. Choose **Fluffy Box** mode (the default). The FT232RL is found automatically by its USB ID and the baud rate is fixed at 1,000,000 (so it isn't shown). The status updates on its own when you plug in or unplug the FT232RL or the Teensy.
 2. Check the **Hardware** section:
 
    | Row | Status | Meaning |
@@ -74,7 +74,7 @@ Build `FluffyKVM.sln` in Visual Studio and run FluffyKVMServer.
    | Destination | No reply from the Teensy | The target PC is off or has cut USB power, the Teensy is unplugged, the brown wire is loose, or the Teensy needs reflashing |
    | Destination | The Teensy is plugged into this PC | Move the Teensy to the target. Connect is blocked so it can't type back into the server. |
 
-   The Destination status is information only. A missing reply never disconnects you. In Teensy mode the server keeps the FT232RL's port open whenever it's plugged in, so the Teensy is checked before you connect too, and no other program can use the FT232RL while the server is running.
+   The Destination status is information only. A missing reply never disconnects you. In Fluffy Box mode the server keeps the FT232RL's port open whenever it's plugged in, so the Teensy is checked before you connect too, and no other program can use the FT232RL while the server is running.
 
 3. Click **Connect**. The server's keyboard and mouse now control the target. **Disconnect** stops.
 
@@ -93,7 +93,7 @@ While connected:
 - **Right Ctrl** pauses/resumes sending. While paused, the server's keyboard and mouse work normally on the server. Right Ctrl itself is never sent to the target.
 - **Send Ctrl+Alt+Delete**: Windows won't let the app capture Ctrl+Alt+Delete, so use this button instead. Pause with Right Ctrl, click it, and sending resumes with Ctrl+Alt+Delete pressed on the target.
 - **Send Clipboard**: pause with Right Ctrl, click it, and the clipboard text is typed on the target (about 60 characters a second) and sending resumes. Press Right Ctrl to stop early. Characters that aren't on a US keyboard (emoji, accented letters) are skipped, and the target should use a US keyboard layout.
-- **Auto connect** (Settings): connects in Teensy mode when the server starts or the FT232RL is plugged in. It connects paused unless **Enter send mode after auto connecting** is on. After you click Disconnect, it won't reconnect until the FT232RL is unplugged and plugged back in, or the server restarts.
+- **Auto connect** (Settings): connects in Fluffy Box mode when the server starts or the FT232RL is plugged in. It connects paused unless **Enter send mode after auto connecting** is on. After you click Disconnect, it won't reconnect until the FT232RL is unplugged and plugged back in, or the server restarts.
 - Caps/Num/Scroll Lock on the target are kept in sync with the server.
 - If the FT232RL is unplugged, the server disconnects and a "Disconnected" message appears.
 - When sending pauses or you disconnect, the Teensy releases any held keys and mouse buttons. If the server goes silent for 3 seconds (unplugged, crashed), the Teensy releases them too. Sleep on the target doesn't cause errors on the server.
@@ -150,7 +150,7 @@ To change how often it jiggles, how long until it deactivates, and how each jigg
 ## Troubleshooting
 
 - **Windows shows "Unknown USB Device (Device Descriptor Request Failed)" when the FT232RL is plugged in.** Usually a charge-only USB cable. Try a known data cable, a port on the back of the PC, and the FT232RL on its own with the Teensy wires disconnected. If it still fails, the board (or a counterfeit FTDI chip) is bad.
-- **Keys appear on the target as garbage.** The baud rate doesn't match. Teensy mode always uses 1,000,000, matching the firmware; a Teensy still on older firmware (115200) needs reflashing. To change the speed, change `TeensyBaudRate` in the server's `App.xaml.cs` and `SERIAL1_BAUD_RATE` in `TeensyKVM.ino` together (the FT232RL tops out at 3,000,000).
+- **Keys appear on the target as garbage.** The baud rate doesn't match. Fluffy Box mode always uses 1,000,000, matching the firmware; a Teensy still on older firmware (115200) needs reflashing. To change the speed, change `TeensyBaudRate` in the server's `App.xaml.cs` and `SERIAL1_BAUD_RATE` in `TeensyKVM.ino` together (the FT232RL tops out at 3,000,000).
 - **The LEDs don't match the server's state, or the blue ring never lights.** The Teensy has old firmware. Reflash.
 - **Keys missing on the target.** The virtual-key code isn't in `vkToHid()` in `TeensyKVM.ino`.
 
