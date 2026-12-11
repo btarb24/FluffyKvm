@@ -8,7 +8,12 @@ namespace FluffyKVM
     /// <summary>The whole distance in one move.</summary>
     Jump = 1,
     /// <summary>Taps F15, which does nothing but counts as input; the pointer doesn't move.</summary>
-    KeyPress = 2
+    KeyPress = 2,
+    /// <summary>
+    /// Acts like a person using the mouse: several long, curved moves to other parts of the screen, with
+    /// pauses of varying length between them. Ignores the pixel distances.
+    /// </summary>
+    FullSimulation = 3
   }
 
   /// <summary>How fast a glide moves. Values are sent to the Teensy; must match JiggleSpeed in TeensyKVM.ino.</summary>
@@ -70,16 +75,16 @@ namespace FluffyKVM
 
     public JiggleStyle Style { get; }
 
-    /// <summary>Shortest random distance moved, in pixels. Not used for KeyPress.</summary>
+    /// <summary>Shortest random distance moved, in pixels. Only used for Glide and Jump.</summary>
     public int MinPixels { get; }
 
-    /// <summary>Longest random distance moved, in pixels. Not used for KeyPress.</summary>
+    /// <summary>Longest random distance moved, in pixels. Only used for Glide and Jump.</summary>
     public int MaxPixels { get; }
 
     /// <summary>Move back afterwards, so the pointer doesn't drift. Not used for KeyPress.</summary>
     public bool ReturnToStart { get; }
 
-    /// <summary>Only used for Glide.</summary>
+    /// <summary>Only used for Glide and FullSimulation.</summary>
     public JiggleSpeed Speed { get; }
 
     /// <summary>Why these can't be used, or null if they can.</summary>

@@ -38,10 +38,11 @@
         <!-- Item order matches the JiggleStyle and JiggleSpeed values. -->
         <StackPanel Orientation="Horizontal">
           <TextBlock VerticalAlignment="Center">Movement:</TextBlock>
-          <ComboBox x:Name="cmbStyle" Width="110" Margin="5,0,0,0" SelectionChanged="CmbStyle_SelectionChanged">
+          <ComboBox x:Name="cmbStyle" Width="120" Margin="5,0,0,0" SelectionChanged="CmbStyle_SelectionChanged">
             <ComboBoxItem ToolTip="Moves the pointer one pixel at a time.">Glide</ComboBoxItem>
             <ComboBoxItem ToolTip="Moves the pointer the whole distance at once.">Jump</ComboBoxItem>
             <ComboBoxItem ToolTip="Taps F15, a key that does nothing but still counts as input. The pointer doesn't move.">Key press (F15)</ComboBoxItem>
+            <ComboBoxItem ToolTip="Acts like a person: several long, curved moves to other parts of the screen, with pauses of varying length between them. Takes a few seconds; stops as soon as you use the mouse or keyboard.">Full simulation</ComboBoxItem>
           </ComboBox>
           <TextBlock x:Name="lblSpeed" Margin="12,0,0,0" VerticalAlignment="Center">Speed:</TextBlock>
           <ComboBox x:Name="cmbSpeed" Width="80" Margin="5,0,0,0">

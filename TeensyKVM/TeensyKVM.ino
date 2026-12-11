@@ -34,7 +34,7 @@ unsigned long _jiggleMinDelay;
 unsigned long _jiggleMaxDelay;
 unsigned long _jiggleGiveUpAfter;
 // How each jiggle moves. Set from the server's Settings window along with the timings; must match JigglerSettings.cs.
-enum JiggleStyle { STYLE_GLIDE = 0, STYLE_JUMP = 1, STYLE_KEY_PRESS = 2 };
+enum JiggleStyle { STYLE_GLIDE = 0, STYLE_JUMP = 1, STYLE_KEY_PRESS = 2, STYLE_FULL_SIMULATION = 3 };
 enum JiggleSpeed { SPEED_SLOW = 0, SPEED_NORMAL = 1, SPEED_FAST = 2 };
 const unsigned long JIGGLE_PIXELS_MIN = 1, JIGGLE_PIXELS_MAX = 50;
 
@@ -60,6 +60,33 @@ const JigglerSettings DEFAULT_JIGGLER_SETTINGS = {
   JIGGLER_SETTINGS_MARKER, DEFAULT_JIGGLE_MIN_GAP_S, DEFAULT_JIGGLE_MAX_GAP_S, DEFAULT_JIGGLE_GIVE_UP_MIN,
   STYLE_GLIDE, 2, 5, 1, SPEED_NORMAL
 };
+
+// Full simulation: acts like a person using the mouse. Several long moves to other parts of the screen, each
+// along a curve with a hand's slow-fast-slow speed and a little wobble, sometimes overshooting and correcting,
+// with pauses of varying length between them. It lasts several seconds, so loop() runs it a step at a time
+// rather than waiting on it: serial input keeps flowing, and real input stops it at once.
+// Positions are relative to where the pointer was when it started. The target PC's pointer acceleration and
+// screen edges change how far it really goes, so returning to the start is only approximate.
+struct SimMove {
+  float startX, startY;
+  float ctrlX, ctrlY; // Bezier control point, off to one side of the straight line: bends the path
+  float endX, endY;
+  unsigned int steps, step;
+};
+SimMove _simMove;
+bool _simActive;
+bool _simMoving;          // false while pausing between moves
+bool _simFromJiggleNow;   // keeps going with the switch off
+bool _simReturning;       // the final move back to the start
+bool _simCorrecting;      // a short move to fix an overshoot is next
+int _simMovesLeft;
+long _simX, _simY;        // where the pointer has been sent so far
+long _simCorrectX, _simCorrectY;
+unsigned long _simNextAt;
+const unsigned long SIM_STEP_MS = 10;
+// Stays within this of the start, so it wanders around one area of the screen instead of piling up at an edge.
+const long SIM_RANGE_X = 600, SIM_RANGE_Y = 350;
+const long SIM_MIN_DISTANCE = 150;
 
 unsigned long _lastMessage;
 // The server sends a heartbeat every second while running. If it goes quiet (unplugged, crashed), stop acting on
@@ -132,9 +159,16 @@ void loop() {
       } else if (_inputBuffer.startsWith("11_")) {
         // Jiggle Now, from the server's Debug window: one jiggle with the current settings, even if the switch
         // is off or the jiggler gave up, so the movement can be watched. Counts as a jiggle, not as input.
-        jiggle();
-        _lastJiggle = millis();
+        // Ignored while a full simulation is still going.
+        if (!_simActive) {
+          jiggle();
+          _simFromJiggleNow = _simActive;
+          _lastJiggle = millis();
+        }
       } else {
+        // You're using it: get out of the way.
+        if (_simActive)
+          stopSimulation();
         digitalWrite(LED_BUILTIN, HIGH);  // Turn on LED when processing a message
         processMessage(_inputBuffer);
         _lastInput = now;
@@ -156,8 +190,15 @@ void loop() {
 
   // Fresh time: the switch interrupt may have updated _lastInput/_lastJiggle after `now` was taken.
   unsigned long jiggleNow = millis();
-  if (_jigglerEnabled && jiggleNow - _lastInput < _jiggleGiveUpAfter && jiggleNow - _lastJiggle >= _nextJiggleDelay){
+  if (_simActive) {
+    // Turning the switch off stops it, unless it came from Jiggle Now.
+    if (!_jigglerEnabled && !_simFromJiggleNow)
+      stopSimulation();
+    else if ((long)(jiggleNow - _simNextAt) >= 0)
+      simulationTick();
+  } else if (_jigglerEnabled && jiggleNow - _lastInput < _jiggleGiveUpAfter && jiggleNow - _lastJiggle >= _nextJiggleDelay){
     jiggle();
+    _simFromJiggleNow = false;
     _lastJiggle = millis();
     scheduleNextJiggle();
   }
@@ -201,7 +242,7 @@ bool jigglerTimingsValid(const JigglerSettings &s) {
 
 bool jigglerSettingsValid(const JigglerSettings &s) {
   return jigglerTimingsValid(s)
-      && s.style <= STYLE_KEY_PRESS
+      && s.style <= STYLE_FULL_SIMULATION
       && s.minPixels >= JIGGLE_PIXELS_MIN && s.minPixels <= JIGGLE_PIXELS_MAX
       && s.maxPixels >= JIGGLE_PIXELS_MIN && s.maxPixels <= JIGGLE_PIXELS_MAX
       && s.maxPixels >= s.minPixels
@@ -326,6 +367,12 @@ void jiggle(){
     return;
   }
 
+  if (_jigglerSettings.style == STYLE_FULL_SIMULATION) {
+    // Runs from loop() from here on; it blinks when it's done.
+    startSimulation();
+    return;
+  }
+
   int dx = random(-1, 2); // -1, 0, 1
   int dy = random(-1, 2);
   if (dx == 0 && dy == 0)
@@ -341,6 +388,170 @@ void jiggle(){
   }
 
   blinkJiggleLed();
+}
+
+void startSimulation() {
+  Serial.println("full simulation");
+  _simActive = true;
+  _simReturning = false;
+  _simCorrecting = false;
+  _simX = _simY = 0;
+  _simMovesLeft = random(3, 8); // 3 to 7 moves
+  beginNextSimMove();
+}
+
+// Real input arrived (or the switch went off): leave the pointer where it is.
+void stopSimulation() {
+  Serial.println("full simulation stopped");
+  _simActive = false;
+}
+
+void finishSimulation() {
+  _simActive = false;
+  // The gap to the next jiggle counts from the end, not the start.
+  _lastJiggle = millis();
+  blinkJiggleLed();
+}
+
+void simulationTick() {
+  if (!_simMoving) {
+    beginNextSimMove();
+    return;
+  }
+
+  simStep();
+  // From now rather than from the last step, so a slow pass through loop() doesn't cause a burst to catch up.
+  _simNextAt = millis() + SIM_STEP_MS;
+  if (_simMove.step < _simMove.steps)
+    return;
+
+  // That move is done. What comes next, and after what pause?
+  if (_simReturning) {
+    finishSimulation();
+  } else if (_simCorrecting) {
+    // Fixing an overshoot happens quickly, as a hand does.
+    pauseSimulation(random(40, 140));
+  } else if (--_simMovesLeft > 0) {
+    // Sometimes straight on to the next spot, sometimes a moment, sometimes a few seconds' look.
+    int r = random(100);
+    if (r < 30)
+      pauseSimulation(random(0, 150));
+    else if (r < 75)
+      pauseSimulation(random(300, 1500));
+    else
+      pauseSimulation(random(1500, 3500));
+  } else if (_jigglerSettings.returnToStart) {
+    _simReturning = true;
+    pauseSimulation(random(200, 1000));
+  } else {
+    finishSimulation();
+  }
+}
+
+void pauseSimulation(unsigned long ms) {
+  _simMoving = false;
+  _simNextAt = millis() + ms;
+}
+
+void beginNextSimMove() {
+  if (_simReturning) {
+    beginSimMove(0, 0);
+    return;
+  }
+
+  if (_simCorrecting) {
+    _simCorrecting = false;
+    beginSimMove(_simCorrectX, _simCorrectY);
+    return;
+  }
+
+  // Somewhere else in the area, far enough away to be a real move.
+  long x = 0, y = 0;
+  for (int attempt = 0; attempt < 10; attempt++) {
+    x = random(-SIM_RANGE_X, SIM_RANGE_X + 1);
+    y = random(-SIM_RANGE_Y, SIM_RANGE_Y + 1);
+    float dx = x - _simX, dy = y - _simY;
+    if (sqrtf(dx * dx + dy * dy) >= SIM_MIN_DISTANCE)
+      break;
+  }
+
+  // About a quarter of the time, sail a little past it and come back.
+  if (random(100) < 25) {
+    float overshoot = 1.0f + random(4, 11) / 100.0f;
+    _simCorrectX = x;
+    _simCorrectY = y;
+    _simCorrecting = true;
+    x = _simX + lroundf((x - _simX) * overshoot);
+    y = _simY + lroundf((y - _simY) * overshoot);
+  }
+
+  beginSimMove(x, y);
+}
+
+// How long a move takes, per pixel, on top of a fixed start-up time: longer moves take longer, but not in proportion.
+float simMsPerPixel() {
+  switch (_jigglerSettings.speed) {
+    case SPEED_SLOW: return 2.2f;
+    case SPEED_FAST: return 0.6f;
+    default: return 1.2f;
+  }
+}
+
+void beginSimMove(long toX, long toY) {
+  SimMove &m = _simMove;
+  m.startX = _simX;
+  m.startY = _simY;
+  m.endX = toX;
+  m.endY = toY;
+
+  float dx = m.endX - m.startX, dy = m.endY - m.startY;
+  float distance = sqrtf(dx * dx + dy * dy);
+
+  // Bend the path: a control point part way along, pushed off to one side by up to a third of the distance.
+  float along = random(25, 76) / 100.0f;
+  float bend = distance > 0 ? random(-33, 34) / 100.0f * distance : 0;
+  float nx = distance > 0 ? -dy / distance : 0, ny = distance > 0 ? dx / distance : 0;
+  m.ctrlX = m.startX + dx * along + nx * bend;
+  m.ctrlY = m.startY + dy * along + ny * bend;
+
+  float durationMs = (150 + distance * simMsPerPixel()) * random(80, 121) / 100.0f;
+  m.steps = max(1, (int)(durationMs / SIM_STEP_MS));
+  m.step = 0;
+
+  _simMoving = true;
+  _simNextAt = millis();
+}
+
+void simStep() {
+  SimMove &m = _simMove;
+  m.step++;
+  float t = (float)m.step / m.steps;
+  // Minimum-jerk easing, which is how arms move: slow start, fast middle, slow finish.
+  float e = t * t * t * (10 + t * (-15 + 6 * t));
+  float u = 1 - e;
+  float x = u * u * m.startX + 2 * u * e * m.ctrlX + e * e * m.endX;
+  float y = u * u * m.startY + 2 * u * e * m.ctrlY + e * e * m.endY;
+
+  // A little wobble on the way, none on the last step so it lands where it meant to.
+  if (m.step < m.steps) {
+    x += random(-10, 11) / 10.0f;
+    y += random(-10, 11) / 10.0f;
+  }
+
+  long toX = lroundf(x), toY = lroundf(y);
+  simMoveBy(toX - _simX, toY - _simY);
+  _simX = toX;
+  _simY = toY;
+}
+
+// Mouse.move takes -127..127 per report.
+void simMoveBy(long dx, long dy) {
+  while (dx != 0 || dy != 0) {
+    long stepX = constrain(dx, -127, 127), stepY = constrain(dy, -127, 127);
+    Mouse.move(stepX, stepY);
+    dx -= stepX;
+    dy -= stepY;
+  }
 }
 
 // Two quick blinks of the yellow LED (which is otherwise steady on while the jiggler is enabled).

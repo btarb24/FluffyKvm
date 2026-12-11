@@ -33,14 +33,14 @@ namespace FluffyKVM
       UpdateMovementControls();
     }
 
-    // Distance and returning don't apply to a key press; speed only applies to gliding.
+    // Returning doesn't apply to a key press; the distance only to gliding and jumping (a full simulation
+    // picks its own); speed only to the styles that move step by step.
     private void UpdateMovementControls()
     {
       var style = (JiggleStyle)cmbStyle.SelectedIndex;
-      var movesPointer = style != JiggleStyle.KeyPress;
-      pnlDistance.IsEnabled = movesPointer;
-      chkReturnToStart.IsEnabled = movesPointer;
-      lblSpeed.IsEnabled = cmbSpeed.IsEnabled = style == JiggleStyle.Glide;
+      pnlDistance.IsEnabled = style == JiggleStyle.Glide || style == JiggleStyle.Jump;
+      chkReturnToStart.IsEnabled = style != JiggleStyle.KeyPress;
+      lblSpeed.IsEnabled = cmbSpeed.IsEnabled = style == JiggleStyle.Glide || style == JiggleStyle.FullSimulation;
     }
 
     private void CmbStyle_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
