@@ -20,13 +20,18 @@ namespace FluffyKVM
       { LinkState.Paused, DrawPawIcon(Color.FromArgb(230, 180, 0)) },
     };
 
+    private readonly ToolStripItem _settingsItem;
+
     public event EventHandler ShowRequested;
+    public event EventHandler SettingsRequested;
     public event EventHandler ExitRequested;
 
     public TrayIcon()
     {
       var menu = new ContextMenuStrip();
       menu.Items.Add("Show", null, (s, e) => ShowRequested?.Invoke(this, EventArgs.Empty));
+      _settingsItem = menu.Items.Add("Settings", null, (s, e) => SettingsRequested?.Invoke(this, EventArgs.Empty));
+      _settingsItem.Visible = false;
       menu.Items.Add("Exit", null, (s, e) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
       _notifyIcon = new NotifyIcon { ContextMenuStrip = menu, Icon = _icons[LinkState.Disconnected], Visible = true };
@@ -34,6 +39,13 @@ namespace FluffyKVM
     }
 
     public Icon GetIcon(LinkState state) => _icons[state];
+
+    /// <summary>Server only: the settings are for the Fluffy Box. Hidden until turned on.</summary>
+    public bool ShowSettingsItem
+    {
+      get => _settingsItem.Visible;
+      set => _settingsItem.Visible = value;
+    }
 
     public void Update(LinkState state, string tooltip)
     {

@@ -49,11 +49,13 @@ namespace FluffyKVM
         _teensyLink.StatusChanged += TeensyLink_StatusChanged;
         _teensyLink.SetJigglerSettings(JigglerSettings.Load());
         lnkSettings.Visibility = Visibility.Visible;
+        _trayIcon.ShowSettingsItem = true;
       }
 
       Title = launchMode == LaunchMode.Server ? "Fluffy KVM Server" : "Fluffy KVM Client";
 
       _trayIcon.ShowRequested += (s, e) => ShowAndActivate();
+      _trayIcon.SettingsRequested += (s, e) => ShowSettings();
       _trayIcon.ExitRequested += (s, e) => Close();
       SetLinkState(LinkState.Disconnected);
 
@@ -627,9 +629,33 @@ namespace FluffyKVM
 
     private void LnkSettings_Click(object sender, RoutedEventArgs e)
     {
-      var window = new SettingsWindow(JigglerSettings.Load()) { Owner = this };
-      if (window.ShowDialog() == true)
-        _teensyLink?.SetJigglerSettings(window.JigglerSettings);
+      ShowSettings();
+    }
+
+    private SettingsWindow _settingsWindow;
+
+    private void ShowSettings()
+    {
+      // The tray menu still works while the dialog is open, so don't open a second one.
+      if (_settingsWindow != null)
+      {
+        _settingsWindow.Activate();
+        return;
+      }
+
+      // From the tray the main window may be hidden; bring it back so the dialog has somewhere to sit.
+      ShowAndActivate();
+
+      _settingsWindow = new SettingsWindow(JigglerSettings.Load()) { Owner = this };
+      try
+      {
+        if (_settingsWindow.ShowDialog() == true)
+          _teensyLink?.SetJigglerSettings(_settingsWindow.JigglerSettings);
+      }
+      finally
+      {
+        _settingsWindow = null;
+      }
     }
 
     private TransportProtocol GetProtocol()
