@@ -214,6 +214,18 @@ namespace FluffyKVM.Properties {
                 this["jiggleSpeed"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool jigglePressF15 {
+            get {
+                return ((bool)(this["jigglePressF15"]));
+            }
+            set {
+                this["jigglePressF15"] = value;
+            }
+        }
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

@@ -19,7 +19,9 @@ namespace FluffyKVM
   /// </summary>
   public sealed class JigglerStatus
   {
-    private const int FieldCount = 14;
+    // Firmware from before Press F15 sends one field fewer; it's read as off.
+    private const int MinFieldCount = 14;
+    private const int FieldCount = 15;
 
     public bool SwitchOn { get; private set; }
     public JigglerState State { get; private set; }
@@ -36,11 +38,11 @@ namespace FluffyKVM
     /// <summary>Reads the fields starting at <paramref name="start"/>, or returns null if they're missing or malformed (e.g. older firmware).</summary>
     public static JigglerStatus Parse(string[] parts, int start)
     {
-      if (parts.Length < start + FieldCount || parts[start + 1].Length != 1)
+      if (parts.Length < start + MinFieldCount || parts[start + 1].Length != 1)
         return null;
 
       var numbers = new int[FieldCount];
-      for (var i = 0; i < FieldCount; i++)
+      for (var i = 0; i < FieldCount && start + i < parts.Length; i++)
         if (i != 1 && !int.TryParse(parts[start + i], out numbers[i]))
           return null;
 
@@ -63,7 +65,7 @@ namespace FluffyKVM
         SecondsSinceLastJiggle = numbers[4] < 0 ? (int?)null : numbers[4],
         JiggleCount = numbers[5],
         Settings = new JigglerSettings(numbers[6], numbers[7], numbers[8], (JiggleStyle)numbers[9],
-          numbers[10], numbers[11], numbers[12] != 0, (JiggleSpeed)numbers[13]),
+          numbers[10], numbers[11], numbers[12] != 0, (JiggleSpeed)numbers[13], numbers[14] != 0),
       };
     }
   }

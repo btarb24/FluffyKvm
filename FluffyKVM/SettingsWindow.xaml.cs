@@ -30,24 +30,26 @@ namespace FluffyKVM
       txtMinPixels.Text = settings.MinPixels.ToString();
       txtMaxPixels.Text = settings.MaxPixels.ToString();
       chkReturnToStart.IsChecked = settings.ReturnToStart;
+      chkPressF15.IsChecked = settings.PressF15;
       UpdateMovementControls();
     }
 
     // Distance and returning only apply to gliding and jumping (a full simulation picks its own spots and leaves
-    // the pointer at the last one); speed only to the styles that move step by step.
+    // the pointer at the last one); speed only to the styles that move step by step; F15 to the mouse styles.
     private void UpdateMovementControls()
     {
       var style = (JiggleStyle)cmbStyle.SelectedIndex;
       var smallMove = style == JiggleStyle.Glide || style == JiggleStyle.Jump;
       pnlDistance.IsEnabled = smallMove;
       chkReturnToStart.IsEnabled = smallMove;
+      chkPressF15.IsEnabled = style != JiggleStyle.KeyPress; // already presses F15
       lblSpeed.IsEnabled = cmbSpeed.IsEnabled = style == JiggleStyle.Glide || style == JiggleStyle.FullSimulation;
     }
 
     private void CmbStyle_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
       // SelectionChanged can fire during InitializeComponent, before the other controls exist.
-      if (chkReturnToStart != null)
+      if (chkPressF15 != null)
         UpdateMovementControls();
     }
 
@@ -84,7 +86,8 @@ namespace FluffyKVM
       }
 
       var settings = new JigglerSettings(minGap, maxGap, giveUp, (JiggleStyle)cmbStyle.SelectedIndex,
-        minPixels, maxPixels, chkReturnToStart.IsChecked == true, (JiggleSpeed)cmbSpeed.SelectedIndex);
+        minPixels, maxPixels, chkReturnToStart.IsChecked == true, (JiggleSpeed)cmbSpeed.SelectedIndex,
+        chkPressF15.IsChecked == true);
       var problem = settings.Validate();
       if (problem != null)
       {

@@ -73,6 +73,10 @@
                   ToolTip="Moves back the same way afterwards, so the pointer doesn't drift across the screen.">
           <TextBlock>Return to where it started</TextBlock>
         </CheckBox>
+        <CheckBox x:Name="chkPressF15" Margin="0,6,0,0"
+                  ToolTip="Also taps F15 after each jiggle, a key that does nothing but counts as input, for programs that only watch the keyboard.">
+          <TextBlock>Press F15 after jiggle</TextBlock>
+        </CheckBox>
       </StackPanel>
     </GroupBox>
     <TextBlock Margin="10,10,0,0" TextWrapping="Wrap" MaxWidth="340" Foreground="DimGray">

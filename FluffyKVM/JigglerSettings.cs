@@ -29,7 +29,7 @@ namespace FluffyKVM
 
   /// <summary>
   /// How the Teensy's jiggler behaves. The server sends these as
-  /// "10_&lt;min gap s&gt;_&lt;max gap s&gt;_&lt;give-up min&gt;_&lt;style&gt;_&lt;min px&gt;_&lt;max px&gt;_&lt;return 0|1&gt;_&lt;speed&gt;";
+  /// "10_&lt;min gap s&gt;_&lt;max gap s&gt;_&lt;give-up min&gt;_&lt;style&gt;_&lt;min px&gt;_&lt;max px&gt;_&lt;return 0|1&gt;_&lt;speed&gt;_&lt;press F15 0|1&gt;";
   /// the Teensy saves them in its EEPROM so they still apply when the server isn't running.
   /// </summary>
   public sealed class JigglerSettings
@@ -50,9 +50,10 @@ namespace FluffyKVM
     public const int DefaultMaxPixels = 5;
     public const bool DefaultReturnToStart = true;
     public const JiggleSpeed DefaultSpeed = JiggleSpeed.Normal;
+    public const bool DefaultPressF15 = false;
 
     public JigglerSettings(int minGapSeconds, int maxGapSeconds, int giveUpMinutes,
-      JiggleStyle style, int minPixels, int maxPixels, bool returnToStart, JiggleSpeed speed)
+      JiggleStyle style, int minPixels, int maxPixels, bool returnToStart, JiggleSpeed speed, bool pressF15)
     {
       MinGapSeconds = minGapSeconds;
       MaxGapSeconds = maxGapSeconds;
@@ -62,10 +63,11 @@ namespace FluffyKVM
       MaxPixels = maxPixels;
       ReturnToStart = returnToStart;
       Speed = speed;
+      PressF15 = pressF15;
     }
 
     public static JigglerSettings Defaults => new JigglerSettings(DefaultMinGapSeconds, DefaultMaxGapSeconds, DefaultGiveUpMinutes,
-      DefaultStyle, DefaultMinPixels, DefaultMaxPixels, DefaultReturnToStart, DefaultSpeed);
+      DefaultStyle, DefaultMinPixels, DefaultMaxPixels, DefaultReturnToStart, DefaultSpeed, DefaultPressF15);
 
     /// <summary>Shortest random gap between jiggles.</summary>
     public int MinGapSeconds { get; }
@@ -89,6 +91,9 @@ namespace FluffyKVM
 
     /// <summary>Only used for Glide and FullSimulation.</summary>
     public JiggleSpeed Speed { get; }
+
+    /// <summary>Also tap F15 after each mouse jiggle, for programs that only watch the keyboard. Not used for KeyPress, which already does.</summary>
+    public bool PressF15 { get; }
 
     /// <summary>Why these can't be used, or null if they can.</summary>
     public string Validate()
@@ -124,19 +129,21 @@ namespace FluffyKVM
       }
       if (Style == JiggleStyle.Glide || Style == JiggleStyle.Jump)
         movement += ReturnToStart ? ", returns" : ", doesn't return";
+      if (PressF15 && Style != JiggleStyle.KeyPress)
+        movement += ", then F15";
 
       return $"Every {MinGapSeconds}–{MaxGapSeconds} s, off after {GiveUpMinutes} min; {movement}";
     }
 
     public string ToMessage() =>
       $"{(int)MessageType.JigglerSettings}_{MinGapSeconds}_{MaxGapSeconds}_{GiveUpMinutes}" +
-      $"_{(int)Style}_{MinPixels}_{MaxPixels}_{(ReturnToStart ? 1 : 0)}_{(int)Speed}";
+      $"_{(int)Style}_{MinPixels}_{MaxPixels}_{(ReturnToStart ? 1 : 0)}_{(int)Speed}_{(PressF15 ? 1 : 0)}";
 
     public static JigglerSettings Load()
     {
       var s = Properties.Settings.Default;
       var settings = new JigglerSettings(s.jiggleMinGapSeconds, s.jiggleMaxGapSeconds, s.jiggleGiveUpMinutes,
-        (JiggleStyle)s.jiggleStyle, s.jiggleMinPixels, s.jiggleMaxPixels, s.jiggleReturnToStart, (JiggleSpeed)s.jiggleSpeed);
+        (JiggleStyle)s.jiggleStyle, s.jiggleMinPixels, s.jiggleMaxPixels, s.jiggleReturnToStart, (JiggleSpeed)s.jiggleSpeed, s.jigglePressF15);
       return settings.Validate() == null ? settings : Defaults;
     }
 
@@ -151,6 +158,7 @@ namespace FluffyKVM
       s.jiggleMaxPixels = MaxPixels;
       s.jiggleReturnToStart = ReturnToStart;
       s.jiggleSpeed = (int)Speed;
+      s.jigglePressF15 = PressF15;
       s.Save();
     }
   }

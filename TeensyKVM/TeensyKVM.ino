@@ -48,9 +48,11 @@ uint32_t _jiggleSpeed = SPEED_NORMAL;
 const unsigned long JIGGLE_PIXELS_MIN = 1, JIGGLE_PIXELS_MAX = 50;
 
 // Jiggler settings, as kept in RAM and in EEPROM. The marker tells a saved copy from a blank or reused EEPROM.
-// "JIG1" was the first version, which had only the three timings; its layout is the start of this one.
+// Each older version's layout is the start of this one: "JIG1" had only the three timings, "JIG2" everything
+// up to the speed.
 const uint32_t JIGGLER_SETTINGS_MARKER_V1 = 0x4A494731; // "JIG1"
-const uint32_t JIGGLER_SETTINGS_MARKER = 0x4A494732;    // "JIG2"
+const uint32_t JIGGLER_SETTINGS_MARKER_V2 = 0x4A494732; // "JIG2"
+const uint32_t JIGGLER_SETTINGS_MARKER = 0x4A494733;    // "JIG3"
 const int JIGGLER_SETTINGS_ADDRESS = 0;
 struct JigglerSettings {
   uint32_t marker;
@@ -62,12 +64,13 @@ struct JigglerSettings {
   uint32_t maxPixels;
   uint32_t returnToStart; // 0 or 1
   uint32_t speed;
+  uint32_t pressF15;      // 0 or 1: also tap F15 after each mouse jiggle
 };
 JigglerSettings _jigglerSettings;
 
 const JigglerSettings DEFAULT_JIGGLER_SETTINGS = {
   JIGGLER_SETTINGS_MARKER, DEFAULT_JIGGLE_MIN_GAP_S, DEFAULT_JIGGLE_MAX_GAP_S, DEFAULT_JIGGLE_GIVE_UP_MIN,
-  STYLE_GLIDE, 2, 5, 1, SPEED_NORMAL
+  STYLE_GLIDE, 2, 5, 1, SPEED_NORMAL, 0
 };
 
 // Full simulation: acts like a person using the mouse. Several long moves to other parts of the screen, each
@@ -274,7 +277,8 @@ bool jigglerSettingsValid(const JigglerSettings &s) {
       && s.maxPixels >= JIGGLE_PIXELS_MIN && s.maxPixels <= JIGGLE_PIXELS_MAX
       && s.maxPixels >= s.minPixels
       && s.returnToStart <= 1
-      && s.speed <= SPEED_MIXED;
+      && s.speed <= SPEED_MIXED
+      && s.pressF15 <= 1;
 }
 
 void applyJigglerSettings(const JigglerSettings &s) {
@@ -295,6 +299,14 @@ void loadJigglerSettings() {
   }
 
   JigglerSettings settings = DEFAULT_JIGGLER_SETTINGS;
+  if (stored.marker == JIGGLER_SETTINGS_MARKER_V2) {
+    // Saved before Press F15 existed: keep everything else.
+    stored.pressF15 = 0;
+    if (jigglerSettingsValid(stored)) {
+      applyJigglerSettings(stored);
+      return;
+    }
+  }
   if (stored.marker == JIGGLER_SETTINGS_MARKER_V1 && jigglerTimingsValid(stored)) {
     // Saved before the movement settings existed: keep its timings.
     settings.minGapSeconds = stored.minGapSeconds;
@@ -304,11 +316,11 @@ void loadJigglerSettings() {
   applyJigglerSettings(settings);
 }
 
-// "10_<min gap s>_<max gap s>_<give-up min>_<style>_<min px>_<max px>_<return 0|1>_<speed>" from the server's
-// Settings window. The server sends it whenever the Teensy starts answering, so it's only written to EEPROM when
-// something actually changed. Fields after the give-up time may be missing; those keep their current values.
+// "10_<min gap s>_<max gap s>_<give-up min>_<style>_<min px>_<max px>_<return 0|1>_<speed>_<press F15 0|1>"
+// from the server's Settings window. The server sends it whenever the Teensy starts answering, so it's only written
+// to EEPROM when something actually changed. Fields after the give-up time may be missing; those keep their current values.
 void handleJigglerSettings(const String &msg) {
-  const int MAX_FIELDS = 8;
+  const int MAX_FIELDS = 9;
   long fields[MAX_FIELDS];
   int count = 0;
   int start = msg.indexOf('_') + 1;
@@ -325,7 +337,8 @@ void handleJigglerSettings(const String &msg) {
 
   JigglerSettings settings = _jigglerSettings;
   uint32_t *target[MAX_FIELDS] = { &settings.minGapSeconds, &settings.maxGapSeconds, &settings.giveUpMinutes,
-    &settings.style, &settings.minPixels, &settings.maxPixels, &settings.returnToStart, &settings.speed };
+    &settings.style, &settings.minPixels, &settings.maxPixels, &settings.returnToStart, &settings.speed,
+    &settings.pressF15 };
   for (int i = 0; i < count; i++)
     *target[i] = (uint32_t)fields[i];
 
@@ -390,9 +403,7 @@ void jiggle(){
   _jiggleSpeed = _jigglerSettings.speed == SPEED_MIXED ? random(SPEED_SLOW, SPEED_FAST + 1) : _jigglerSettings.speed;
 
   if (_jigglerSettings.style == STYLE_KEY_PRESS) {
-    Keyboard.press(KEY_F15);
-    delay(random(30, 80));
-    Keyboard.release(KEY_F15);
+    tapF15();
     blinkJiggleLed();
     return;
   }
@@ -417,6 +428,7 @@ void jiggle(){
     jiggleMove(-dx, -dy, pixels);
   }
 
+  pressF15IfSet();
   blinkJiggleLed();
 }
 
@@ -439,7 +451,16 @@ void finishSimulation() {
   _simActive = false;
   // The gap to the next jiggle counts from the end, not the start.
   _lastJiggle = millis();
+  pressF15IfSet();
   blinkJiggleLed();
+}
+
+// After a mouse jiggle (not a stopped simulation), if the Settings window's Press F15 after jiggle is on.
+void pressF15IfSet() {
+  if (_jigglerSettings.pressF15) {
+    delay(random(80, 250));
+    tapF15();
+  }
 }
 
 void simulationTick() {
@@ -596,6 +617,13 @@ const uint8_t LED_CAPS_LOCK = 0x02;
 const uint8_t LED_SCROLL_LOCK = 0x04;
 const uint8_t LED_LOCK_MASK = LED_NUM_LOCK | LED_CAPS_LOCK | LED_SCROLL_LOCK;
 const unsigned long LOCK_LED_TIMEOUT_MS = 100;
+
+// F15 does nothing, but still counts as input, for programs that only watch the keyboard.
+void tapF15() {
+  Keyboard.press(KEY_F15);
+  delay(random(30, 80));
+  Keyboard.release(KEY_F15);
+}
 
 void tapKey(int key) {
   Keyboard.press(key);
@@ -784,7 +812,8 @@ void printJigglerStatus() {
   long fields[] = {
     _jigglerEnabled ? 1 : 0, 0, nextJiggleS, giveUpS, sinceLastS, (long)_jiggleCount,
     (long)s.minGapSeconds, (long)s.maxGapSeconds, (long)s.giveUpMinutes, (long)s.style,
-    (long)s.minPixels, (long)s.maxPixels, (long)s.returnToStart, (long)s.speed
+    (long)s.minPixels, (long)s.maxPixels, (long)s.returnToStart, (long)s.speed,
+    (long)s.pressF15
   };
   for (unsigned int i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
     Serial1.print('_');
